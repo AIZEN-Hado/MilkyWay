@@ -1,11 +1,46 @@
 import 'package:drift/native.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milky_way/main.dart' as app;
 import 'package:milky_way/ledger/store.dart';
 
 void main() {
+  test(
+    'invalid restore rolls back, valid restore preserves payments',
+    () async {
+      final db = app.db = Store(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.pref('ready', 'yes');
+      await db.pref('shop', 'Orchard Dairy');
+      await db.customStatement("INSERT INTO parties VALUES(1,1,'Farm','')");
+      await db.post(
+        'one',
+        'Purchase',
+        [(milk: 2, ml: 42500, units: 1, price: 212500)],
+        party: 1,
+        paid: 100000,
+      );
+      await db.post('two', 'Settlement', [], party: 1, paid: 10000);
+      final copy = <String, dynamic>{
+        for (final name in app.tables)
+          name: await db.rows('SELECT * FROM $name ORDER BY rowid'),
+      };
+      await db.pref('shop', 'New name');
+      await expectLater(
+        app.replaceData({...copy, 'movements': []}),
+        throwsStateError,
+      );
+      expect((await db.prefs())['shop'], 'New name');
+      await app.replaceData(copy);
+      expect((await db.prefs())['shop'], 'Orchard Dairy');
+      expect((await db.milk(2)).stock, 42500);
+      final summary = await app.totals(app.today, app.today);
+      expect(summary['payable'], 102500);
+      expect(summary['bought'], 42500);
+      expect(summary['sales'], 0);
+    },
+  );
   testWidgets('small Android counter keeps every rapid tap across categories', (
     t,
   ) async {
@@ -53,6 +88,12 @@ void main() {
     await t.tap(find.text('Purchase'));
     await settle();
     expect(find.text('+50 L'), findsOneWidget);
+    await t.tap(find.text('Records'));
+    await settle();
+    expect(find.text('Est. gross profit'), findsOneWidget);
+    await t.tap(find.text('Settings'));
+    await settle();
+    expect(find.text('Milk & opening stock'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     await t.runAsync(() => db.close());
   });

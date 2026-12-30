@@ -73,7 +73,7 @@ ColorScheme get palette => Theme.of(root.currentContext!).colorScheme;
 const gap = SizedBox(height: 12), space = SizedBox(width: 10);
 Widget title(String s) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 12),
-  child: Text(s, style: style(21, 800)),
+  child: Text(local(s), style: style(21, 800)),
 );
 Widget fit(String s, TextStyle font) => FittedBox(
   fit: BoxFit.scaleDown,
@@ -92,7 +92,7 @@ Widget pair(String a, String b) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 6),
   child: Row(
     children: [
-      Expanded(child: Text(a)),
+      Expanded(child: Text(local(a))),
       Flexible(child: fit(b, style(15, 800))),
     ],
   ),
@@ -109,7 +109,10 @@ Widget strip(List<Widget> children) => SingleChildScrollView(
 Widget chip(String label, bool active, VoidCallback tap) => ChoiceChip(
   showCheckmark: false,
   selected: active,
-  label: Text(label, style: style(14, 700, active ? pine : palette.onSurface)),
+  label: Text(
+    local(label),
+    style: style(14, 700, active ? pine : palette.onSurface),
+  ),
   backgroundColor: palette.surface,
   selectedColor: mint,
   side: BorderSide(
@@ -150,7 +153,7 @@ Widget segments(List<String> labels, int index, ValueChanged<int> change) =>
                         : null,
                   ),
                   child: fit(
-                    l,
+                    local(l),
                     style(
                       labels.length > 2 ? 13 : 16,
                       800,
@@ -200,8 +203,11 @@ Future<bool> confirm(String label, String message) async =>
       (_, done) => [
         Text(message),
         gap,
-        FilledButton(onPressed: () => done(true), child: const Text('Confirm')),
-        TextButton(onPressed: () => done(false), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () => done(true),
+          child: Text(local('Confirm')),
+        ),
+        TextButton(onPressed: () => done(false), child: Text(local('Cancel'))),
       ],
     ) ??
     false;
@@ -221,7 +227,7 @@ Widget field(
     keyboardType: number
         ? const TextInputType.numberWithOptions(decimal: true)
         : TextInputType.text,
-    decoration: InputDecoration(labelText: label),
+    decoration: InputDecoration(labelText: local(label)),
     onChanged: change,
   ),
 );
@@ -246,7 +252,7 @@ Future<String?> ask(
       gap,
       FilledButton(
         onPressed: () => done(text.trim()),
-        child: const Text('Continue'),
+        child: Text(local('Continue')),
       ),
     ],
   );
@@ -262,9 +268,9 @@ class Orbit extends CustomPainter {
     c.drawPath(
       Path()
         ..moveTo(24, 2)
-        ..c.cubicTo(19, 11, 9, 21, 9, 29)
-        ..c.cubicTo(9, 50, 39, 50, 39, 29)
-        ..c.cubicTo(39, 21, 29, 11, 24, 2),
+        ..cubicTo(19, 11, 9, 21, 9, 29)
+        ..cubicTo(9, 50, 39, 50, 39, 29)
+        ..cubicTo(39, 21, 29, 11, 24, 2),
       ink,
     );
     c.translate(24, 26);
@@ -350,4 +356,60 @@ class Pasture extends CustomPainter {
 
   @override
   bool shouldRepaint(Pasture old) => false;
+}
+
+String local(String label) {
+  const words = <String, (String, String)>{
+    'Settings': ('सेटिंग्स', 'सेटिंग्ज'),
+    'Records': ('रिकॉर्ड', 'नोंदी'),
+    'Overview': ('सारांश', 'सारांश'),
+    'Sales': ('बिक्री', 'विक्री'),
+    'Purchases': ('खरीद', 'खरेदी'),
+    'Accounts': ('खाते', 'खाती'),
+    'Today': ('आज', 'आज'),
+    'Yesterday': ('कल', 'काल'),
+    'This week': ('इस सप्ताह', 'हा आठवडा'),
+    'This month': ('इस महीने', 'हा महिना'),
+    'Custom': ('अवधि चुनें', 'कालावधी निवडा'),
+    'Counter': ('काउंटर', 'काउंटर'),
+    'Paid': ('भुगतान', 'पैसे दिले'),
+    'Unpaid': ('उधार', 'उधार'),
+    'Partial': ('आंशिक', 'अंशतः'),
+    'Opening stock': ('शुरुआती स्टॉक', 'सुरुवातीचा साठा'),
+    'Purchased': ('खरीद', 'खरेदी'),
+    'Sold': ('बिक्री', 'विक्री'),
+    'Wastage': ('बर्बादी', 'नासाडी'),
+    'Stock now': ('मौजूदा स्टॉक', 'सध्याचा साठा'),
+    'Payments received': ('प्राप्त भुगतान', 'मिळालेले पैसे'),
+    'Customer dues': ('ग्राहक बकाया', 'ग्राहक येणे'),
+    'Supplier payables': ('आपूर्तिकर्ता बकाया', 'पुरवठादार देणे'),
+    'Cost of goods sold': ('बेचे गए दूध की लागत', 'विकलेल्या दुधाची किंमत'),
+    'Est. gross profit': ('अनुमानित सकल लाभ', 'अंदाजे ढोबळ नफा'),
+    'Activity': ('लेनदेन', 'व्यवहार'),
+    'Manage stock': ('स्टॉक प्रबंधन', 'साठा व्यवस्थापन'),
+    'Milk & opening stock': ('दूध और स्टॉक', 'दूध आणि साठा'),
+    'Save': ('सहेजें', 'जतन करा'),
+    'Cancel': ('रद्द करें', 'रद्द करा'),
+    'Continue': ('आगे बढ़ें', 'पुढे जा'),
+    'Confirm': ('पुष्टि करें', 'पुष्टी करा'),
+    'Suppliers': ('आपूर्तिकर्ता', 'पुरवठादार'),
+    'Appearance': ('रूप', 'स्वरूप'),
+    'Data & privacy': ('डेटा और गोपनीयता', 'डेटा आणि गोपनीयता'),
+    'Name': ('नाम', 'नाव'),
+    'Shop name': ('दुकान का नाम', 'दुकानाचे नाव'),
+    'Receipt': ('रसीद', 'पावती'),
+    'Undo': ('वापस लें', 'पूर्ववत करा'),
+    'Share PDF': ('PDF साझा करें', 'PDF शेअर करा'),
+    'Cash': ('नकद', 'रोख'),
+    'Other': ('अन्य', 'इतर'),
+    'Unspecified': ('अनिर्दिष्ट', 'अनिर्दिष्ट'),
+    'Method ⌄': ('माध्यम ⌄', 'पद्धत ⌄'),
+    'en': ('English', 'English'),
+    'hi': ('हिन्दी', 'हिन्दी'),
+    'mr': ('मराठी', 'मराठी'),
+  };
+  final pair = words[label];
+  if (pair == null) return label;
+  if (['hi', 'mr', 'en'].contains(label)) return pair.$1;
+  return tr(label, pair.$1, pair.$2);
 }

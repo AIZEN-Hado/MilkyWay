@@ -88,8 +88,9 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
       packs = ps;
       rates = rs;
       suppliers = people;
-      if (!ms.any((m) => m.id == selected) && ms.isNotEmpty)
+      if (!ms.any((m) => m.id == selected) && ms.isNotEmpty) {
         selected = ms.first.id;
+      }
       if (cart.keys.any((k) => !ms.any((m) => m.id == k.$1)) ||
           delivery.keys.any((k) => !ms.any((m) => m.id == k))) {
         cart.clear();
@@ -188,8 +189,9 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
       int? party = isBuy ? supplier : null;
       int paid = total;
       if (isBuy) {
-        if (party == null || lines.any((i) => i.price == 0))
+        if (party == null || lines.any((i) => i.price == 0)) {
           throw StateError('Select supplier and check rates');
+        }
         if (status == 'Unpaid') paid = 0;
         if (status == 'Partial') {
           final a = await ask('Amount paid · ${money(total)} total');
@@ -247,7 +249,7 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
                     messenger.currentState?.hideCurrentSnackBar();
                     receipt(id);
                   },
-                  child: const Text('Receipt'),
+                  child: Text(local('Receipt')),
                 ),
                 TextButton(
                   style: TextButton.styleFrom(foregroundColor: mint),
@@ -260,7 +262,7 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
                       notice('MW-$id reversed');
                     });
                   },
-                  child: const Text('Undo'),
+                  child: Text(local('Undo')),
                 ),
               ],
             ),

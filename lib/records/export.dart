@@ -134,8 +134,9 @@ Future<void> setPin() async {
   final s = await ask('New PIN · 6–12 digits', secret: true);
   if (s == null) return;
   if (!RegExp(r'^\d{6,12}$').hasMatch(s) ||
-      await ask('Repeat PIN', secret: true) != s)
+      await ask('Repeat PIN', secret: true) != s) {
     throw StateError('Check PIN and try again');
+  }
   final salt = AesGcm.with256bits().newNonce();
   final key = await derive(s, salt);
   await secure.write(
@@ -179,8 +180,9 @@ Future<void> backup() async {
   );
   if (password == null) return;
   if (password.length < 10) throw StateError('Use at least 10 characters');
-  if (await ask('Repeat password', secret: true, number: false) != password)
+  if (await ask('Repeat password', secret: true, number: false) != password) {
     throw StateError('Passwords differ');
+  }
   await FilePicker.saveFile(
     fileName: 'MilkyWay-$today.mw',
     bytes: await encodeBackup(password),
@@ -213,8 +215,9 @@ Future<void> restore() async {
   if (!await confirm(
     'Replace shop data?',
     'This replaces all business records on this device with the selected backup. Make a current backup first.',
-  ))
+  )) {
     return;
+  }
   await replaceData(data);
   notice('Restored');
 }
@@ -243,7 +246,8 @@ Future<void> replaceData(RowData data) async {
         await db.number(
               'SELECT count(*) FROM milks m WHERE stock<>coalesce((SELECT sum(delta) FROM movements WHERE milk=m.id),0)',
             ) !=
-            0)
+            0) {
       throw StateError('Invalid backup');
+    }
   });
 }

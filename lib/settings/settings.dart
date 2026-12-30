@@ -29,7 +29,7 @@ Future<void> form(
                   });
                 }
               },
-        child: const Text('Save'),
+        child: Text(local('Save')),
       ),
     ],
   );
@@ -81,10 +81,13 @@ Future<void> business() async {
     () async {
       if ((data['shop'] ?? '').isEmpty) throw StateError('Enter shop name');
       if ((int.tryParse(data['hour'] ?? '0') ?? 24) < 0 ||
-          (int.tryParse(data['hour'] ?? '0') ?? 24) > 23)
+          (int.tryParse(data['hour'] ?? '0') ?? 24) > 23) {
         throw StateError('Enter an hour from 0 to 23');
-      if (unit != currency && await db.number('SELECT count(*) FROM bills') > 0)
+      }
+      if (unit != currency &&
+          await db.number('SELECT count(*) FROM bills') > 0) {
         throw StateError('Currency is fixed after the first entry');
+      }
       data['language'] = language;
       data['currency'] = unit;
       await db.transaction(() async {
@@ -155,8 +158,9 @@ Future<void> product([Dbmilks? m]) async {
       ],
     ],
     () => db.transaction(() async {
-      if (name.isEmpty || entries.isEmpty || parse(rate) == 0)
+      if (name.isEmpty || entries.isEmpty || parse(rate) == 0) {
         throw StateError('Check name, price and quantities');
+      }
       final id =
           m?.id ??
           await db.addMilk(
@@ -171,8 +175,9 @@ Future<void> product([Dbmilks? m]) async {
       await db.customStatement('DELETE FROM packs WHERE milk=?', [id]);
       for (final e in entries) {
         final ml = int.tryParse(e.first) ?? 0;
-        if (ml < 1 || ml > 99999999)
+        if (ml < 1 || ml > 99999999) {
           throw StateError('Enter whole millilitres');
+        }
         await db.customStatement('INSERT INTO packs VALUES (?,?,?)', [
           id,
           ml,
@@ -245,14 +250,15 @@ Future<void> editParty(bool supplier, [Dbparties? p]) async {
       }
       await db.customStatement('DELETE FROM rates WHERE party=?', [id]);
       for (final e in rates.entries) {
-        if (e.value.isNotEmpty)
+        if (e.value.isNotEmpty) {
           await db.customStatement('INSERT INTO rates VALUES(?,?,?)', [
             id,
             e.key,
             parse(e.value),
           ]);
+        }
       }
-      if (opening.isNotEmpty && parse(opening) > 0)
+      if (opening.isNotEmpty && parse(opening) > 0) {
         await db.post(
           token(),
           'Opening due',
@@ -260,6 +266,7 @@ Future<void> editParty(bool supplier, [Dbparties? p]) async {
           party: id,
           opening: parse(opening),
         );
+      }
     }),
   );
 }
@@ -383,8 +390,9 @@ Future<void> inventory() async {
       final delta = kind == 'Reconcile'
           ? parse(qty, 3) - current.stock
           : parse(qty, 3) * (kind == 'Remove' ? -1 : 1);
-      if (delta == 0 || note.trim().isEmpty)
+      if (delta == 0 || note.trim().isEmpty) {
         throw StateError('Enter a change and a reason');
+      }
       await db.post(
         token(),
         ['Add', 'Remove', 'Reconcile'].contains(kind) ? 'Adjustment' : kind,
@@ -491,7 +499,7 @@ class Setup extends StatelessWidget {
               children: [
                 logo(40),
                 space,
-                Text('Milky Way', style(24, 800, palette.primary)),
+                Text('Milky Way', style: style(24, 800, palette.primary)),
               ],
             ),
             if (first) ...[
@@ -542,8 +550,9 @@ class Setup extends StatelessWidget {
                   if (await db.number(
                         'SELECT count(*) FROM milks WHERE enabled=1',
                       ) ==
-                      0)
+                      0) {
                     throw StateError('Enable at least one milk');
+                  }
                   await db.pref('ready', 'yes');
                   await refresh();
                 }),
@@ -622,8 +631,9 @@ class Settings extends StatelessWidget {
           );
           if (s == null) return;
           final numbers = s.split(',').map(int.parse).toSet();
-          if (numbers.any((v) => v < 1 || v > 99999))
+          if (numbers.any((v) => v < 1 || v > 99999)) {
             throw StateError('Use positive litre steps');
+          }
           await change('steps', numbers.join(','));
         },
       ),
@@ -642,8 +652,9 @@ class Settings extends StatelessWidget {
         link('Delay · ${settings['delay'] ?? 8} seconds', () async {
           final s = await ask('Seconds · 5 to 60');
           if (s != null) {
-            if (!List.generate(56, (i) => i + 5).contains(int.tryParse(s)))
+            if (!List.generate(56, (i) => i + 5).contains(int.tryParse(s))) {
               throw StateError('Use 5–60 seconds');
+            }
             await change('delay', s);
           }
         }),

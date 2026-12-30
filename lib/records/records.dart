@@ -46,13 +46,14 @@ class _RecordsState extends State<Records> {
         ...await db.history(from: from, until: until, search: search),
       ];
     }
-    if (tab == 3)
+    if (tab == 3) {
       return db.rows(
         """SELECT p.*,coalesce(sum(b.total-coalesce(pay.amount,0)-coalesce((SELECT sum(amount) FROM allocations WHERE invoice=b.id),0)),0) balance
  FROM parties p LEFT JOIN bills b ON p.id=b.party AND b.kind IN ('Sale','Purchase','Opening due') AND b.day BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM bills WHERE original=b.id)
  LEFT JOIN payments pay ON pay.bill=b.id WHERE instr(lower(p.name||' '||p.phone),lower(?))>0 GROUP BY p.id ORDER BY balance DESC,p.name""",
         [from, until, search],
       );
+    }
     return db.history(
       from: from,
       until: until,
@@ -268,22 +269,25 @@ class _RecordsState extends State<Records> {
         child: FutureBuilder(
           future: data,
           builder: (c, s) {
-            if (s.hasError)
+            if (s.hasError) {
               return const Center(child: Text('Unable to read records'));
-            if (s.connectionState != ConnectionState.done)
+            }
+            if (s.connectionState != ConnectionState.done) {
               return const SizedBox.shrink();
+            }
             final rows = s.data!;
             return ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: rows.length + 1,
               itemBuilder: (c, i) {
-                if (i == rows.length)
+                if (i == rows.length) {
                   return rows.isEmpty || (tab == 0 && i == 1)
                       ? const Center(child: Text('No activity in this period'))
                       : gap;
+                }
                 final r = rows[i];
                 if (tab == 0 && i == 0) return overview(r);
-                if (tab == 3)
+                if (tab == 3) {
                   return ListTile(
                     onTap: () => account(r),
                     title: Text(r['name']),
@@ -292,6 +296,7 @@ class _RecordsState extends State<Records> {
                     ),
                     trailing: Text(money(r['balance']), style: style(16, 800)),
                   );
+                }
                 return entry(r);
               },
             );
@@ -341,7 +346,7 @@ Future<void> receipt(int id) async {
       FilledButton.icon(
         onPressed: () => attempt(() => document('MW-$id', content)),
         icon: const Icon(Icons.ios_share),
-        label: const Text('Share PDF'),
+        label: Text(local('Share PDF')),
       ),
       TextButton(
         onPressed: () =>

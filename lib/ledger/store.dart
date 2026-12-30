@@ -26,8 +26,9 @@ int parse(String raw, [int digits = 2]) {
       parts.first.isEmpty ||
       parts.first.length > 7 ||
       !RegExp(r'^\d+(\.\d+)?$').hasMatch(raw.trim()) ||
-      (parts.length == 2 && parts.last.length > digits))
+      (parts.length == 2 && parts.last.length > digits)) {
     throw FormatException('Use up to $digits decimal places');
+  }
   return int.parse(
     parts.first + (parts.length == 1 ? '' : parts.last).padRight(digits, '0'),
   );
@@ -145,11 +146,11 @@ class Store extends _$Store implements Ledger {
     int? limit,
   }) async {
     final filters = <String, Object>{
-      if (from != null) 'b.day>=': from,
-      if (until != null) 'b.day<=': until,
-      if (party != null) 'b.party=': party,
-      if (id != null) 'b.id=': id,
-      if (kind != null) 'b.kind=': kind,
+      'b.day>=': ?from,
+      'b.day<=': ?until,
+      'b.party=': ?party,
+      'b.id=': ?id,
+      'b.kind=': ?kind,
     };
     final where = filters.keys.map((k) => '$k ?').join(' AND ');
     return rows(
@@ -193,28 +194,33 @@ class Store extends _$Store implements Ledger {
     if ((buy || kind == 'Opening due') && who?.supplier != true ||
         sale && who?.supplier == true ||
         settle && who == null ||
-        kind == 'Reversal')
+        kind == 'Reversal') {
       throw StateError('Check account');
-    if ((settle || kind == 'Opening due') != items.isEmpty)
+    }
+    if ((settle || kind == 'Opening due') != items.isEmpty) {
       throw StateError('Check quantities');
+    }
     int total = opening;
-    if (opening < 0 || kind != 'Opening due' && opening != 0)
+    if (opening < 0 || kind != 'Opening due' && opening != 0) {
       throw StateError('Invalid opening balance');
+    }
     for (final i in items) {
       if (i.units <= 0 ||
           i.ml <= 0 ||
           i.units > 100000 ||
           i.ml > 9999999999 ||
           i.price < 0 ||
-          ((sale || buy) && i.price == 0))
+          ((sale || buy) && i.price == 0)) {
         throw StateError('Check quantity and price');
+      }
       if (sale || buy) total += i.price * i.units;
     }
     if (total > 9999999999999 ||
         paid < 0 ||
         (!settle && paid > total) ||
-        settle && paid == 0)
+        settle && paid == 0) {
       throw StateError('Check payment');
+    }
     final id = await into(bills).insert(
       BillsCompanion.insert(
         token: key,
@@ -244,8 +250,9 @@ class Store extends _$Store implements Ledger {
         _ => q,
       };
       final after = m.stock + delta;
-      if (after < 0 && s['negative'] != 'yes' && delta < 0)
+      if (after < 0 && s['negative'] != 'yes' && delta < 0) {
         throw StateError('Only ${liters(m.stock)} of ${m.name} available');
+      }
       final amount = i.price * i.units;
       int? value = m.valuation;
       if (delta < 0) {
@@ -283,12 +290,13 @@ class Store extends _$Store implements Ledger {
       ]);
     }
     await customStatement('UPDATE bills SET cost=? WHERE id=?', [cost, id]);
-    if (paid > 0)
+    if (paid > 0) {
       await customStatement('INSERT INTO payments VALUES(?,?,?)', [
         id,
         paid,
         method,
       ]);
+    }
     if (settle) {
       var left = paid;
       for (final b in (await history(
@@ -320,8 +328,9 @@ class Store extends _$Store implements Ledger {
               'SELECT count(*) FROM movements WHERE bill>? AND milk IN (SELECT milk FROM movements WHERE bill=?)',
               [id, id],
             ) >
-            0)
+            0) {
       throw StateError('Later activity prevents undo');
+    }
     final rid = await into(bills).insert(
       BillsCompanion.insert(
         token: 'undo$id',
@@ -363,11 +372,12 @@ class Store extends _$Store implements Ledger {
         m.id,
       ]);
     }
-    if (b['paid'] > 0)
+    if (b['paid'] > 0) {
       await customStatement('INSERT INTO payments VALUES(?,?,?)', [
         rid,
         -b['paid'],
         b['method'],
       ]);
+    }
   });
 }

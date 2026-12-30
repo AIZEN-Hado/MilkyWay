@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/intl.dart';
@@ -141,8 +140,9 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
                   icon: const Icon(Icons.lock_outline),
                   label: const Text('Unlock Milky Way'),
                   onPressed: () async {
-                    if (await verifyPin() && mounted)
+                    if (await verifyPin() && mounted) {
                       setState(() => locked = false);
+                    }
                   },
                 ),
               ),
@@ -170,8 +170,9 @@ class _HomeState extends ConsumerState<Home> {
   bool switching = false;
   Future<void> switchMode() async {
     if (switching) return;
-    if (demo && await secure.containsKey(key: 'pin') && !await verifyPin())
+    if (demo && await secure.containsKey(key: 'pin') && !await verifyPin()) {
       return;
+    }
     if (!mounted || switching) return;
     setState(() => switching = true);
     final old = db;
@@ -234,8 +235,9 @@ class _HomeState extends ConsumerState<Home> {
 
   @override
   Widget build(BuildContext context) {
-    if (switching)
+    if (switching) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     if (settings['ready'] != 'yes') return Setup(refresh, switchMode);
     return Scaffold(
       body: SafeArea(
