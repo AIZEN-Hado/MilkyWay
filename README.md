@@ -43,10 +43,16 @@ The bundled Manrope and Noto Sans Devanagari licenses are in assets.
 
 ## Release verification
 
-CI checks analysis, automated tests, an Android release bundle and an unsigned iOS release build. Build success alone does not establish certification. Before distribution, test on supported phones in airplane mode, record the models, OS versions and results and complete review with the distribution account owner.
+CI checks analysis, automated tests, a signed Android APK on an emulator and an unsigned iOS release build. Build success alone does not establish certification. Before distribution, test on supported phones in airplane mode, record the models, OS versions and results and complete review with the distribution account owner.
 
 1. Start with no phone lock. Verify access is denied. Configure screen lock, retry, cancel and retry again.
 2. Check fingerprint success and rejection, phone PIN or pattern fallback, biometric lockout and Face ID where available. Restart the phone and reopen the shop offline.
 3. Background the app with a mixed order and a customer sheet open. Verify app previews hide the shop. Cancel authentication and check that no controls or order details are available. Unlock and confirm the order is preserved and auto-checkout remains cancelled.
 4. Test sharing, file selection and restore across background transitions. Verify a restored backup cannot disable the device lock. Check upgrade from a PIN-enabled installation.
-5. For Android distribution supply MILKYWAY_KEYSTORE (absolute path), MILKYWAY_KEY_ALIAS, MILKYWAY_STORE_PASSWORD and MILKYWAY_KEY_PASSWORD through a secure build environment. Build with `flutter build appbundle --release` and verify the upload certificate. Without those credentials the release is unsigned. The `Signed Android release` workflow does this on a `v*` tag, using the repository secrets MILKYWAY_KEYSTORE_BASE64 (the keystore file, base64 encoded), MILKYWAY_KEY_ALIAS, MILKYWAY_STORE_PASSWORD and MILKYWAY_KEY_PASSWORD. Raise the build number in `pubspec.yaml` before each upload. Use the owner's Apple development team and distribution profile for iOS.
+5. Use the owner's Apple development team and distribution profile for iOS.
+
+## Install on Android
+
+Every push builds an APK in GitHub Actions and opens it on an emulator first. Download `MilkyWay-<number>.apk` from the run and open it on the phone. No store is needed.
+
+Set the repository secret `APP_SIGNING_SEED` once, to a private sentence of at least 24 characters. The same sentence always makes the same signing key, so a newer APK installs over the old one and keeps the shop's data. Keep a copy and never change it. Without it the file is named `TRY-ONLY`: it runs, but the next version cannot update it.

@@ -35,6 +35,7 @@ android {
     if (!uploadKey.isNullOrBlank()) {
         signingConfigs.create("upload") {
             storeFile = file(uploadKey)
+            storeType = "PKCS12"
             storePassword = requireNotNull(System.getenv("MILKYWAY_STORE_PASSWORD"))
             keyAlias = requireNotNull(System.getenv("MILKYWAY_KEY_ALIAS"))
             keyPassword = requireNotNull(System.getenv("MILKYWAY_KEY_PASSWORD"))
