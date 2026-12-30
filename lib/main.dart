@@ -21,7 +21,7 @@ part 'records/export.dart';
 part 'design.dart';
 
 const secure = FlutterSecureStorage();
-final database = Provider<Store>((ref) => throw UnimplementedError());
+
 final config = NotifierProvider<Config, Map<String, String>>(Config.new);
 
 class Config extends Notifier<Map<String, String>> {
@@ -52,12 +52,7 @@ Future<void> main() async {
   db = await Store.open(false);
   settings = await db.prefs();
   final locked = await secure.containsKey(key: 'pin');
-  runApp(
-    ProviderScope(
-      overrides: [database.overrideWithValue(db)],
-      child: App(locked),
-    ),
-  );
+  runApp(ProviderScope(child: App(locked)));
 }
 
 void notice(String message) {
@@ -172,55 +167,75 @@ class _HomeState extends ConsumerState<Home> {
     setState(() => version++);
   }
 
+  bool switching = false;
   Future<void> switchMode() async {
-    messenger.currentState?.clearSnackBars();
-    await db.close();
-    demo = !demo;
-    db = await Store.open(demo);
-    if (demo && (await db.prefs())['shop'] == null) {
-      await db.transaction(() async {
-        await db.pref('shop', 'Meadow Dairy');
-        await db.pref('ready', 'yes');
-        for (final (i, name) in [
-          'Ravi Farms',
-          'Sonal Patil',
-          'Green Valley',
-        ].indexed) {
-          await db.customStatement("INSERT INTO parties VALUES(?,1,?,'')", [
-            i + 1,
-            name,
-          ]);
-          for (int j = 1; j <= 3; j++) {
-            await db.customStatement('INSERT INTO rates VALUES(?,?,?)', [
+    if (switching) return;
+    if (demo && await secure.containsKey(key: 'pin') && !await verifyPin())
+      return;
+    if (!mounted || switching) return;
+    setState(() => switching = true);
+    final old = db;
+    Store? next;
+    try {
+      messenger.currentState?.clearSnackBars();
+      next = await Store.open(!demo);
+      final db = next;
+      if (!demo && (await db.prefs())['shop'] == null) {
+        await db.transaction(() async {
+          await db.pref('shop', 'Meadow Dairy');
+          await db.pref('ready', 'yes');
+          for (final (i, name) in [
+            'Ravi Farms',
+            'Sonal Patil',
+            'Green Valley',
+          ].indexed) {
+            await db.customStatement("INSERT INTO parties VALUES(?,1,?,'')", [
               i + 1,
-              j,
-              4000 + 400 * i + 500 * j,
+              name,
             ]);
+            for (int j = 1; j <= 3; j++) {
+              await db.customStatement('INSERT INTO rates VALUES(?,?,?)', [
+                i + 1,
+                j,
+                4000 + 400 * i + 500 * j,
+              ]);
+            }
           }
-        }
-        await db.customStatement(
-          "INSERT INTO parties VALUES(4,0,'Anita Rao','')",
-        );
-        await db.post(token(), 'Purchase', [
-          (milk: 1, ml: 55000, units: 1, price: 247500),
-          (milk: 2, ml: 32000, units: 1, price: 160000),
-          (milk: 3, ml: 20000, units: 1, price: 110000),
-        ], party: 1);
-        await db.post(token(), 'Sale', [
-          (milk: 1, ml: 1000, units: 12, price: 6000),
-          (milk: 2, ml: 500, units: 9, price: 4000),
-        ], paid: 108000);
-        await db.post(token(), 'Sale', [
-          (milk: 3, ml: 1000, units: 2, price: 6600),
-        ], party: 4);
-      });
+          await db.customStatement(
+            "INSERT INTO parties VALUES(4,0,'Anita Rao','')",
+          );
+          await db.post(token(), 'Purchase', [
+            (milk: 1, ml: 55000, units: 1, price: 247500),
+            (milk: 2, ml: 32000, units: 1, price: 160000),
+            (milk: 3, ml: 20000, units: 1, price: 110000),
+          ], party: 1);
+          await db.post(token(), 'Sale', [
+            (milk: 1, ml: 1000, units: 12, price: 6000),
+            (milk: 2, ml: 500, units: 9, price: 4000),
+          ], paid: 108000);
+          await db.post(token(), 'Sale', [
+            (milk: 3, ml: 1000, units: 2, price: 6600),
+          ], party: 4);
+        });
+      }
+      await db.prefs();
+    } catch (_) {
+      await next?.close();
+      if (mounted) setState(() => switching = false);
+      rethrow;
     }
+    demo = !demo;
+    db = next;
     page = 0;
     await refresh();
+    if (mounted) setState(() => switching = false);
+    await old.close();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (switching)
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (settings['ready'] != 'yes') return Setup(refresh, switchMode);
     return Scaffold(
       body: SafeArea(
@@ -251,8 +266,14 @@ class _HomeState extends ConsumerState<Home> {
                     refresh: refresh,
                     key: ValueKey(demo),
                   ),
-                  if (page == 1) Records(key: ValueKey(version)) else const SizedBox.shrink(),
-                  if(page==2) Settings(refresh, switchMode, key: ValueKey(version)) else const SizedBox.shrink(),
+                  if (page == 1)
+                    Records(key: ValueKey(version))
+                  else
+                    const SizedBox.shrink(),
+                  if (page == 2)
+                    Settings(refresh, switchMode, key: ValueKey(version))
+                  else
+                    const SizedBox.shrink(),
                 ],
               ),
             ),

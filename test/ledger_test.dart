@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/native.dart';
 import 'package:milky_way/ledger/store.dart';
@@ -16,6 +18,35 @@ void main() {
   Future<int> loadMilk() => db.post('load', 'Purchase', [
     (milk: 1, ml: 2000, units: 1, price: 8000),
   ], party: 1);
+  test(
+    'reopen after commit retains receipt snapshot and idempotency',
+    () async {
+      await db.close();
+      final dir = await Directory.systemTemp.createTemp('milky-test');
+      final file = File('${dir.path}/shop.sqlite');
+      db = Store(NativeDatabase(file));
+      await db.pref('shop', 'Original shop');
+      await db.post('stock', 'Opening stock', [
+        (milk: 1, ml: 2000, units: 1, price: 9000),
+      ]);
+      final id = await db.post('cash', 'Sale', [a], paid: 6000);
+      await db.close();
+      db = Store(NativeDatabase(file));
+      await db.pref('shop', 'New name');
+      await db.customStatement(
+        "UPDATE milks SET name='Updated',rate=10000 WHERE id=1",
+      );
+      expect(await db.post('cash', 'Sale', [a], paid: 6000), id);
+      expect((await db.milk(1)).stock, 1000);
+      final bill = (await db.history(id: id)).single;
+      expect(bill['header'], contains('Original shop'));
+      expect(bill['labels'], 'Cow milk');
+      expect(bill['total'], 6000);
+      await db.close();
+      await dir.delete(recursive: true);
+      db = Store(NativeDatabase.memory());
+    },
+  );
   test('exact parsing and half-up paise', () {
     expect(parse('125.75', 3), 125750);
     expect(proportional(6001, 500), 3001);
