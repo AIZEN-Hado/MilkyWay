@@ -58,7 +58,7 @@ void main() {
       ]);
       app.settings = await db.prefs();
     });
-    await t.pumpWidget(const ProviderScope(child: app.App(false)));
+    await t.pumpWidget(const ProviderScope(child: app.App()));
     Future<void> settle() async {
       await t.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 200)),

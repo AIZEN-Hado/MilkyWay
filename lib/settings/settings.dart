@@ -676,14 +676,10 @@ class Settings extends StatelessWidget {
           await restore();
           await refresh();
         }),
-        link('Set or remove PIN', () async {
-          await setPin();
-          await refresh();
-        }),
         link('Try demo shop', switchMode),
       ],
       const Text(
-        'Your ledger stays on this device. Shared receipts, reports and backups leave the app only when you choose a destination. A PIN locks the app. Keep your device secure.',
+        'Your ledger stays on this device. Shared receipts, reports and backups leave the app only when you choose a destination. Your phone verifies your identity offline. Anyone who can unlock this phone can open the shop. Milky Way never receives your fingerprint or screen lock code.',
       ),
       gap,
       Center(child: logo(42)),

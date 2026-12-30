@@ -13,13 +13,12 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'ledger/store.dart';
+import 'security/device_gate.dart';
 part 'counter/counter.dart';
 part 'settings/settings.dart';
 part 'records/records.dart';
 part 'records/export.dart';
 part 'design.dart';
-
-const secure = FlutterSecureStorage();
 
 final config = NotifierProvider<Config, Map<String, String>>(Config.new);
 
@@ -48,10 +47,34 @@ String tr(String en, String hi, String mr) => switch (settings['language']) {
 };
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  db = await Store.open(false);
-  settings = await db.prefs();
-  final locked = await secure.containsKey(key: 'pin');
-  runApp(ProviderScope(child: App(locked)));
+  runApp(
+    const DeviceGate(
+      initialize: openShop,
+      child: ProviderScope(child: App()),
+    ),
+  );
+}
+
+Future<void> openShop() async {
+  final store = await Store.open(false);
+  try {
+    final prefs = await store.prefs();
+    if (prefs.remove('lock') != null) {
+      await store.customStatement("DELETE FROM preferences WHERE key='lock'");
+    }
+    db = store;
+    settings = prefs;
+  } catch (_) {
+    await store.close();
+    rethrow;
+  }
+  // Retire the old optional app PIN after successful system authentication.
+  // A stale keystore entry must never block device authentication.
+  try {
+    await const FlutterSecureStorage().delete(key: 'pin');
+  } catch (_) {
+    // Retry cleanup on the next cold start.
+  }
 }
 
 void notice(String message) {
@@ -75,39 +98,10 @@ Future<void> attempt(Future<void> Function() fn) async {
   }
 }
 
-class App extends ConsumerStatefulWidget {
-  const App(this.locked, {super.key});
-  final bool locked;
+class App extends ConsumerWidget {
+  const App({super.key});
   @override
-  ConsumerState<App> createState() => _AppState();
-}
-
-class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
-  late bool locked = widget.locked;
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused &&
-        settings['lock'] == 'yes' &&
-        !demo) {
-      root.currentState?.popUntil((r) => r.isFirst);
-      setState(() => locked = true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(config);
     return MaterialApp(
       navigatorKey: root,
@@ -133,21 +127,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
           ),
         ),
       ),
-      home: locked
-          ? Scaffold(
-              body: Center(
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.lock_outline),
-                  label: const Text('Unlock Milky Way'),
-                  onPressed: () async {
-                    if (await verifyPin() && mounted) {
-                      setState(() => locked = false);
-                    }
-                  },
-                ),
-              ),
-            )
-          : const Home(),
+      home: const Home(),
     );
   }
 }
@@ -170,10 +150,6 @@ class _HomeState extends ConsumerState<Home> {
   bool switching = false;
   Future<void> switchMode() async {
     if (switching) return;
-    if (demo && await secure.containsKey(key: 'pin') && !await verifyPin()) {
-      return;
-    }
-    if (!mounted || switching) return;
     setState(() => switching = true);
     final old = db;
     Store? next;

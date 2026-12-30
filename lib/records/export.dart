@@ -104,48 +104,6 @@ Future<SecretKey> derive(String s, List<int> salt) => Pbkdf2(
   iterations: 600000,
   bits: 256,
 ).deriveKeyFromPassword(password: s, nonce: salt);
-Future<bool> verifyPin() async {
-  final s = await ask('Enter PIN', secret: true);
-  if (s == null) return false;
-  final pin = await secure.read(key: 'pin');
-  if (pin == null) return false;
-  final parts = pin.split('.');
-  final bytes = await (await derive(
-    s,
-    base64Decode(parts.first),
-  )).extractBytes();
-  final ok = base64Encode(bytes) == parts.last;
-  if (!ok) notice('Incorrect PIN');
-  return ok;
-}
-
-Future<void> setPin() async {
-  if (await secure.containsKey(key: 'pin')) {
-    if (!await verifyPin()) return;
-    if (await confirm(
-      'Remove PIN?',
-      'Anyone with device access will be able to open your ledger.',
-    )) {
-      await secure.delete(key: 'pin');
-      await db.pref('lock', 'no');
-    }
-    return;
-  }
-  final s = await ask('New PIN · 6–12 digits', secret: true);
-  if (s == null) return;
-  if (!RegExp(r'^\d{6,12}$').hasMatch(s) ||
-      await ask('Repeat PIN', secret: true) != s) {
-    throw StateError('Check PIN and try again');
-  }
-  final salt = AesGcm.with256bits().newNonce();
-  final key = await derive(s, salt);
-  await secure.write(
-    key: 'pin',
-    value: '${base64Encode(salt)}.${base64Encode(await key.extractBytes())}',
-  );
-  await db.pref('lock', 'yes');
-}
-
 const tables = [
   'preferences',
   'milks',
@@ -223,7 +181,6 @@ Future<void> restore() async {
 }
 
 Future<void> replaceData(RowData data) async {
-  final lock = settings['lock'] ?? 'no';
   await db.transaction(() async {
     for (final table in tables.reversed) {
       await db.customStatement('DELETE FROM $table');
@@ -239,7 +196,7 @@ Future<void> replaceData(RowData data) async {
         );
       }
     }
-    await db.pref('lock', lock);
+    await db.customStatement("DELETE FROM preferences WHERE key='lock'");
     if ((await db.rows('PRAGMA foreign_key_check')).isNotEmpty ||
         (await db.rows('PRAGMA integrity_check')).first.values.first != 'ok' ||
         (await db.prefs())['ready'] != 'yes' ||

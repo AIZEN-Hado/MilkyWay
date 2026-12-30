@@ -29,11 +29,20 @@ android {
         versionName = flutter.versionName
     }
 
+    // CI may produce an unsigned release for verification. Only sign with
+    // the shop application's actual upload key, never the development key.
+    val uploadKey = System.getenv("MILKYWAY_KEYSTORE")
+    if (!uploadKey.isNullOrBlank()) {
+        signingConfigs.create("upload") {
+            storeFile = file(uploadKey)
+            storePassword = requireNotNull(System.getenv("MILKYWAY_STORE_PASSWORD"))
+            keyAlias = requireNotNull(System.getenv("MILKYWAY_KEY_ALIAS"))
+            keyPassword = requireNotNull(System.getenv("MILKYWAY_KEY_PASSWORD"))
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("upload")
         }
     }
 }
