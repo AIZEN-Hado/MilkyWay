@@ -155,7 +155,7 @@ void main() {
     // Both suppliers now have their own card and yesterday's order in one tap.
     expect(find.text('Ramesh'), findsOneWidget);
     expect(find.text('Suresh'), findsOneWidget);
-    await t.tap(find.textContaining('Same as last time').first);
+    await t.tap(find.textContaining('Last 20 L').first);
     await settle();
     await t.tap(find.text('Pay later'));
     await settle();
@@ -202,14 +202,12 @@ void main() {
     }
 
     await settle();
-    expect(find.text('Cow milk'), findsOneWidget);
+    expect(find.textContaining('Cow milk'), findsOneWidget);
     for (var i = 0; i < 20; i++) {
-      await t.tap(find.byIcon(Icons.add).at(1));
+      await t.tap(find.text('500 ml').first);
       await t.pump(const Duration(milliseconds: 15));
     }
-    await t.tap(find.text('Buffalo milk'));
-    await t.pumpAndSettle();
-    await t.tap(find.byIcon(Icons.add).at(2));
+    await t.tap(find.text('1 L').at(1));
     await t.pumpAndSettle();
     expect(find.text('₹680'), findsOneWidget);
     await t.tap(find.text('Paid'));
@@ -225,7 +223,7 @@ void main() {
     expect(find.text('+50 L'), findsOneWidget);
     await t.tap(find.text('Records'));
     await settle();
-    expect(find.text('Est. gross profit'), findsOneWidget);
+    expect(find.text('To collect'), findsOneWidget);
     await t.tap(find.text('Sell'));
     await settle();
     await t.tap(find.byTooltip('Settings'));

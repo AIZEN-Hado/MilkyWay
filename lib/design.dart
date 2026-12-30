@@ -22,6 +22,7 @@ ThemeData theme(bool dark) {
       );
   final base = ThemeData(
     colorScheme: colors,
+    visualDensity: VisualDensity.compact,
     fontFamily: 'Manrope',
     fontFamilyFallback: const ['Deva'],
   );
@@ -37,6 +38,7 @@ ThemeData theme(bool dark) {
       elevation: 0,
       labelTextStyle: WidgetStatePropertyAll(style(12, 700)),
     ),
+    listTileTheme: const ListTileThemeData(dense: true, minVerticalPadding: 2),
     dividerColor: colors.outlineVariant,
     dividerTheme: DividerThemeData(color: colors.outlineVariant, space: 1),
     inputDecorationTheme: InputDecorationTheme(
@@ -44,16 +46,16 @@ ThemeData theme(bool dark) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        textStyle: style(16, 800),
-        minimumSize: const Size(48, 52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        textStyle: style(15, 800),
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         textStyle: style(15, 700),
-        minimumSize: const Size(48, 52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
   );
@@ -72,8 +74,8 @@ TextStyle style(double size, [int weight = 600, Color? color]) => TextStyle(
 ColorScheme get palette => Theme.of(root.currentContext!).colorScheme;
 const gap = SizedBox(height: 12), space = SizedBox(width: 10);
 Widget title(String s) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 12),
-  child: Text(local(s), style: style(21, 800)),
+  padding: const EdgeInsets.symmetric(vertical: 8),
+  child: Text(local(s), style: style(17, 800)),
 );
 Widget fit(String s, TextStyle font) => FittedBox(
   fit: BoxFit.scaleDown,
@@ -89,7 +91,7 @@ Widget valueText(String s, TextStyle font) => Builder(
   ),
 );
 Widget pair(String a, String b) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 6),
+  padding: const EdgeInsets.symmetric(vertical: 4),
   child: Row(
     children: [
       Expanded(child: Text(local(a))),
@@ -111,7 +113,7 @@ Widget chip(String label, bool active, VoidCallback tap) => ChoiceChip(
   selected: active,
   label: Text(
     local(label),
-    style: style(14, 700, active ? pine : palette.onSurface),
+    style: style(13, 700, active ? pine : palette.onSurface),
   ),
   backgroundColor: palette.surface,
   selectedColor: mint,
@@ -139,7 +141,7 @@ Widget segments(List<String> labels, int index, ValueChanged<int> change) =>
                   onTap: () => change(i),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
-                    height: 42,
+                    height: 36,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
@@ -158,7 +160,7 @@ Widget segments(List<String> labels, int index, ValueChanged<int> change) =>
                     child: fit(
                       local(l),
                       style(
-                        labels.length > 2 ? 13 : 16,
+                        14,
                         800,
                         i == index ? palette.primary : palette.onSurfaceVariant,
                       ),
@@ -386,6 +388,7 @@ String local(String label) {
       'पुराना बकाया जोड़ें · वैकल्पिक',
       'जुनी बाकी जोडा · ऐच्छिक',
     ),
+    'More': ('और देखें', 'आणखी पहा'),
     'Custom': ('अवधि चुनें', 'कालावधी निवडा'),
     'Counter': ('काउंटर', 'काउंटर'),
     'Paid': ('भुगतान', 'पैसे दिले'),

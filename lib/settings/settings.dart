@@ -627,28 +627,12 @@ class Settings extends StatelessWidget {
         'negative',
         warning: 'Sales can exceed recorded stock. Cost and profit may become unavailable.',
       ),
-      toggle(
-        'Automatic checkout · experimental',
-        'auto',
-        warning: 'A sale will be marked paid after inactivity. Cancel the countdown for credit orders.',
-      ),
-      if (settings['auto'] == 'yes')
-        link('Delay · ${settings['delay'] ?? 8} seconds', () async {
-          final s = await ask('Seconds · 5 to 60');
-          if (s != null) {
-            if (!List.generate(56, (i) => i + 5).contains(int.tryParse(s))) {
-              throw StateError('Use 5–60 seconds');
-            }
-            await change('delay', s);
-          }
-        }),
       title('Appearance'),
       options('Theme', settings['theme'] ?? 'system', [
         'system',
         'light',
         'dark',
       ], (s) => change('theme', s)),
-      toggle('Reduce motion', 'reduce'),
       title('Data & privacy'),
       link(
         'Export all records',

@@ -166,7 +166,7 @@ class _RecordsState extends State<Records> {
       undone?.call();
       update();
     }),
-    title: Text('MW-${b["id"]}  ·  ${b["kind"]}', style: style(15, 800)),
+    title: Text('MW-${b["id"]}  ·  ${b["kind"]}', style: style(14, 700)),
     subtitle: Text('${b["day"]}  ${b["person"]} ${b["labels"] ?? ""}'),
     trailing: Column(
       mainAxisSize: MainAxisSize.min,
@@ -178,7 +178,7 @@ class _RecordsState extends State<Records> {
               : b['total'] == 0
               ? liters(b['volume'] ?? 0)
               : money(b['total']),
-          style: style(16, 800),
+          style: style(15, 800),
         ),
         if (b['reversed'] != null)
           const Text('Reversed')
@@ -196,33 +196,71 @@ class _RecordsState extends State<Records> {
       ],
     ),
   );
+  Widget figure(String label, String value) => Expanded(
+    child: Container(
+      margin: const EdgeInsets.all(3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          fit(label, style(12, 600, palette.onSurfaceVariant)),
+          fit(value, style(17, 800)),
+        ],
+      ),
+    ),
+  );
   Widget overview(RowData s) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      pair('Opening stock', liters(s['opening'])),
-      pair('Purchased', liters(s['bought'])),
-      pair('Sold', liters(s['sold'])),
-      pair('Wastage', liters(s['waste'])),
-      pair('Stock now', liters(s['stock'])),
-      const Divider(),
-      pair('Sales · ${s["orders"]} orders', money(s['sales'])),
-      pair('Payments received', money(s['received'])),
-      pair('Customer dues', money(s['dues'])),
-      pair('Supplier payables', money(s['payable'])),
-      pair('Purchases', money(s['purchases'])),
-      pair(
-        'Cost of goods sold',
-        s['cogs'] == null ? 'Unknown' : money(s['cogs']),
+      Row(
+        children: [
+          figure(tr('Sales', 'बिक्री', 'विक्री'), money(s['sales'])),
+          figure(tr('Purchases', 'खरीद', 'खरेदी'), money(s['purchases'])),
+          figure(
+            tr('Profit', 'लाभ', 'नफा'),
+            s['cogs'] == null ? '—' : money(s['sales'] - s['cogs']),
+          ),
+        ],
       ),
-      pair(
-        'Est. gross profit',
-        s['cogs'] == null ? 'Unavailable' : money(s['sales'] - s['cogs']),
+      Row(
+        children: [
+          figure(tr('To collect', 'लेना है', 'येणे'), money(s['dues'])),
+          figure(tr('To pay', 'देना है', 'देणे'), money(s['payable'])),
+          figure(
+            tr('Stock now', 'मौजूदा स्टॉक', 'सध्याचा साठा'),
+            liters(s['stock']),
+          ),
+        ],
       ),
-      Text(
-        s['cogs'] == null
-            ? 'Some milk has no known cost.'
-            : 'Weighted average cost, before operating expenses.',
+      ExpansionTile(
+        dense: true,
+        shape: const Border(),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 6),
+        childrenPadding: const EdgeInsets.symmetric(horizontal: 6),
+        title: Text(local('More'), style: style(14, 700)),
+        children: [
+          pair('Opening stock', liters(s['opening'])),
+          pair('Purchased', liters(s['bought'])),
+          pair('Sold', '${liters(s['sold'])} · ${s["orders"]}'),
+          pair('Wastage', liters(s['waste'])),
+          pair('Payments received', money(s['received'])),
+          pair(
+            'Cost of goods sold',
+            s['cogs'] == null ? 'Unknown' : money(s['cogs']),
+          ),
+          Text(
+            s['cogs'] == null
+                ? 'Profit is hidden because some milk has no known cost.'
+                : 'Profit is estimated from average cost, before other expenses.',
+            style: style(12, 500, palette.onSurfaceVariant),
+          ),
+        ],
       ),
-      title('Activity'),
     ],
   );
   @override
@@ -316,7 +354,7 @@ class _RecordsState extends State<Records> {
             }
             final rows = s.data!;
             return ListView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
               itemCount: rows.length + 1,
               itemBuilder: (c, i) {
                 if (i == rows.length) {
@@ -362,7 +400,7 @@ Future<bool> receipt(int id) async {
       '${r["label"]} · ${pack(r["ml"])} × ${r["units"]} @ ${money(r["price"])} = ${money(r["amount"])}',
     'Quantity   ${liters((b["volume"] as int? ?? 0).abs())}',
     if (b['kind'] != 'Settlement') 'Total   ${money(b["total"])}',
-    'Paid   ${money(b["paid"])}   ${b["method"] ?? ""}',
+    'Paid   ${money(b["paid"])}${[null, "Unspecified"].contains(b["method"]) ? "" : "   ${b["method"]}"}',
     if (b['settled'] != 0) 'Settled later   ${money(b["settled"])}',
     'Outstanding   ${money(due)}',
     if (b['reversed'] != null)

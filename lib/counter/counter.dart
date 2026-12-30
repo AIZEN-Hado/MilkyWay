@@ -29,11 +29,11 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
   Map<int, String> purchaseKeys = {};
   Set<int> allMilks = {};
   final supplierName = TextEditingController();
-  int selected = 1, step = 1, remaining = 0;
-  bool busy = false, asking = false, expanded = false;
+  int step = 10;
+  bool busy = false, asking = false;
   bool get buy => widget.buy;
-  String method = 'Unspecified', key = token(), day = today;
-  Timer? timer, clock;
+  String key = token(), day = today;
+  Timer? clock;
   RowData summary = {};
   int generation = 0;
   @override
@@ -43,7 +43,6 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
     reload();
     clock = Timer.periodic(const Duration(seconds: 15), (_) {
       if (day != today) {
-        cancel();
         reload();
       }
     });
@@ -52,23 +51,17 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(Counter old) {
     super.didUpdateWidget(old);
-    if (!widget.active || old.buy != widget.buy) cancel();
     if (old.version != widget.version || !old.active && widget.active) reload();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
-      cancel();
-    } else {
-      reload();
-    }
+    if (state == AppLifecycleState.resumed) reload();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    timer?.cancel();
     clock?.cancel();
     supplierName.dispose();
     super.dispose();
@@ -114,9 +107,6 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
       suppliers = people;
       last = previous;
       received = now;
-      if (!ms.any((m) => m.id == selected) && ms.isNotEmpty) {
-        selected = ms.first.id;
-      }
       if (cart.keys.any((k) => !ms.any((m) => m.id == k.$1)) ||
           delivery.keys.any(
             (k) =>
@@ -130,36 +120,13 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
     });
   }
 
-  void cancel() {
-    timer?.cancel();
-    if (remaining > 0 && mounted) setState(() => remaining = 0);
-  }
-
   void edit(VoidCallback fn) {
     if (busy) return;
-    cancel();
     setState(() {
       fn();
       key = token();
     });
     if (settings['haptics'] != 'no') HapticFeedback.selectionClick();
-    if (settings['auto'] == 'yes' && !buy && cart.isNotEmpty && widget.active) {
-      setState(() => remaining = int.parse(settings['delay'] ?? '8'));
-      timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted ||
-            !widget.active ||
-            ModalRoute.of(context)?.isCurrent != true ||
-            day != today) {
-          cancel();
-          return;
-        }
-        setState(() => remaining--);
-        if (remaining <= 0) {
-          cancel();
-          checkout(false);
-        }
-      });
-    }
   }
 
   int rate(int party, int milk) =>
@@ -180,8 +147,8 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
         price: price(e.key.$1, e.key.$2),
       ),
   ];
-  void count(int ml, int n) => edit(() {
-    final k = (selected, ml);
+  void count(int milk, int ml, int n) => edit(() {
+    final k = (milk, ml);
     final v = (cart[k] ?? 0) + n;
     if (v <= 0) {
       cart.remove(k);
@@ -289,7 +256,6 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
 
   Future<void> checkout(bool credit) async {
     if (busy || items.isEmpty) return;
-    cancel();
     setState(() => busy = true);
     try {
       final lines = items;
@@ -303,19 +269,11 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
         paid = choice.$2;
       }
       if (!mounted) return;
-      final id = await db.post(
-        key,
-        'Sale',
-        lines,
-        paid: paid,
-        party: party,
-        method: method,
-      );
+      final id = await db.post(key, 'Sale', lines, paid: paid, party: party);
       if (!mounted) return;
       setState(() {
         cart.clear();
         key = token();
-        method = 'Unspecified';
       });
       saved(id);
       await widget.refresh();
@@ -346,7 +304,6 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: mint),
                 onPressed: () {
-                  cancel();
                   messenger.currentState?.hideCurrentSnackBar();
                   attempt(() async {
                     if (await receipt(id)) await widget.refresh();
@@ -357,7 +314,6 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: mint),
                 onPressed: () {
-                  cancel();
                   messenger.currentState?.hideCurrentSnackBar();
                   attempt(() async {
                     await db.undo(id);
@@ -373,149 +329,166 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
       );
   }
 
+  /// Stock and today's sales in one line. Tap for the stock of each milk.
   Widget summaryBar() {
     final stock = milks.fold(0, (a, m) => a + m.stock);
-    return InkWell(
-      onTap: () {
-        cancel();
-        setState(() => expanded = !expanded);
-      },
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: pine,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Column(
+    Widget figure(String label, String value) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: style(11, 600, mint)),
+          fit(value, style(16, 800, Colors.white)),
+        ],
+      ),
+    );
+    return Material(
+      color: pine,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        child: Row(
           children: [
-            Stack(
-              children: [
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: CustomPaint(size: Size(174, 86), painter: Pasture()),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(17, 12, 16, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            tr('Available stock', 'उपलब्ध दूध', 'उपलब्ध दूध'),
-                            style: style(13, 600, mint),
-                          ),
-                          Icon(
-                            expanded ? Icons.expand_less : Icons.expand_more,
-                            color: mint,
-                            size: 18,
-                          ),
-                        ],
-                      ),
-                      SizedBox(
-                        width: 165,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: valueText(
-                            liters(stock),
-                            style(31, 800, Colors.white),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            figure(tr('In stock', 'स्टॉक', 'साठा'), liters(stock)),
+            figure(
+              tr('Sold today', 'आज बिक्री', 'आज विक्री'),
+              liters(summary['sold'] ?? 0),
             ),
-            Container(
-              color: const Color(0xff214e40),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(
-                children: [
-                  for (final (label, value) in [
-                    (
-                      tr('Purchased', 'खरीद', 'खरेदी'),
-                      liters(summary['bought'] ?? 0),
-                    ),
-                    (
-                      tr('Sold', 'बिक्री', 'विक्री'),
-                      liters(summary['sold'] ?? 0),
-                    ),
-                    (
-                      tr('Sales', 'आय', 'उत्पन्न'),
-                      money(summary['sales'] ?? 0),
-                    ),
-                  ])
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(label, style: style(12, 600, mint)),
-                          fit(value, style(17, 800, Colors.white)),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
+            figure(
+              tr('Sales today', 'आज की आय', 'आजचे उत्पन्न'),
+              money(summary['sales'] ?? 0),
             ),
-            if (expanded)
-              for (final m in milks)
-                ListTile(
-                  dense: true,
-                  textColor: Colors.white,
-                  title: Text(m.name),
-                  trailing: Text(liters(m.stock)),
-                ),
           ],
         ),
       ),
     );
   }
 
+  /// Every pack of every milk on one screen: tap a tile to add one.
   Widget sellPanel() => Column(
     children: [
-      strip([
-        for (final m in milks)
-          chip(
-            m.name + (cart.keys.any((k) => k.$1 == m.id) ? ' •' : ''),
-            selected == m.id,
-            () {
-              cancel();
-              setState(() => selected = m.id);
-            },
-          ),
-      ]),
-      for (final ml in ({
-        for (final p in packs)
-          if (p.milk == selected) p.ml,
-        for (final k in cart.keys)
-          if (k.$1 == selected) k.$2,
-      }.toList()..sort()))
-        counterRow(
-          pack(ml),
-          money(price(selected, ml)),
-          '${cart[(selected, ml)] ?? 0}',
-          () => count(ml, -1),
-          () => count(ml, 1),
+      for (final m in milks) ...[
+        Row(
+          children: [
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  text: m.name,
+                  style: style(15, 800),
+                  children: [
+                    TextSpan(
+                      text: '   ${liters(m.stock)}',
+                      style: style(12, 600, palette.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => attempt(() async {
+                final s = await ask('${m.name} · litres, e.g. 0.75');
+                if (s != null && mounted) {
+                  final q = parse(s, 3);
+                  if (q > 0) count(m.id, q, 1);
+                }
+              }),
+              child: Text(tr('Other', 'अन्य', 'इतर')),
+            ),
+          ],
         ),
-      TextButton.icon(
-        onPressed: () {
-          cancel();
-          attempt(() async {
-            final s = await ask('Custom litres · e.g. 0.75');
-            if (s != null && mounted) {
-              final q = parse(s, 3);
-              if (q > 0) count(q, 1);
-            }
-          });
-        },
-        icon: const Icon(Icons.add_circle_outline),
-        label: Text(tr('Custom quantity', 'अन्य मात्रा', 'इतर प्रमाण')),
-      ),
+        LayoutBuilder(
+          builder: (_, box) => Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final ml in ({
+                for (final p in packs)
+                  if (p.milk == m.id) p.ml,
+                for (final k in cart.keys)
+                  if (k.$1 == m.id) k.$2,
+              }.toList()..sort()))
+                SizedBox(
+                  width: (box.maxWidth - 18.01) / 4,
+                  child: packTile(m, ml),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+      ],
     ],
   );
+  Widget packTile(Dbmilks m, int ml) {
+    final n = cart[(m.id, ml)] ?? 0;
+    return Semantics(
+      container: true,
+      label: '${m.name}, $n',
+      child: Material(
+        color: n > 0 ? mint : palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: n > 0 ? pine : palette.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => count(m.id, ml, 1),
+          child: Column(
+            children: [
+              const SizedBox(height: 7),
+              FittedBox(
+                child: Text(
+                  pack(ml),
+                  style: style(15, 800, n > 0 ? pine : palette.onSurface),
+                ),
+              ),
+              FittedBox(
+                child: Text(
+                  money(price(m.id, ml)),
+                  style: style(
+                    12,
+                    600,
+                    n > 0 ? pine : palette.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              // Same height either way, so tiles never move under a finger.
+              SizedBox(
+                height: 40,
+                child: n == 0
+                    ? Icon(Icons.add, size: 20, color: palette.primary)
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => count(m.id, ml, -1),
+                              child: Semantics(
+                                button: true,
+                                label: 'Decrease ${m.name} ${pack(ml)}',
+                                child: const SizedBox.expand(
+                                  child: Icon(
+                                    Icons.remove,
+                                    size: 20,
+                                    color: pine,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('$n', style: style(19, 800, pine)),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget counterRow(
     String label,
     String sub,
@@ -527,7 +500,7 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
   }) => Column(
     children: [
       Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           children: [
             Expanded(
@@ -536,21 +509,21 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    fit(label, style(18, 800)),
-                    fit(sub, style(14, 600, palette.onSurfaceVariant)),
+                    fit(label, style(15, 700)),
+                    fit(sub, style(12, 600, palette.onSurfaceVariant)),
                   ],
                 ),
               ),
             ),
             RepeatButton(false, label, minus),
             SizedBox(
-              width: buy ? 76 : 58,
+              width: 66,
               child: InkWell(
                 onTap: exact,
                 child: Container(
-                  height: 48,
+                  height: 42,
                   alignment: Alignment.center,
-                  child: FittedBox(child: valueText(amount, style(20, 800))),
+                  child: FittedBox(child: valueText(amount, style(17, 800))),
                 ),
               ),
             ),
@@ -558,7 +531,6 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
           ],
         ),
       ),
-      const Divider(),
     ],
   );
   Widget supplierCard(RowData p) {
@@ -585,11 +557,11 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
           e.key: e.value,
     };
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 2, 8, 4),
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: pending ? palette.primary : palette.outlineVariant,
         ),
@@ -597,15 +569,54 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(p['name'], style: style(19, 800))),
-              if (today > 0)
-                Text(
-                  '✓ ${tr('Today', 'आज', 'आज')} ${liters(today)}',
-                  style: style(14, 700, palette.primary),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p['name'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style(16, 800),
+                      ),
+                      if (today > 0)
+                        Text(
+                          '${tr('Today', 'आज', 'आज')} ${liters(today)}',
+                          style: style(12, 700, palette.onSurfaceVariant),
+                        ),
+                    ],
+                  ),
                 ),
-            ],
+                if (!pending && usual.isNotEmpty)
+                  Tooltip(
+                    message: tr(
+                      'Same as last time',
+                      'पिछली बार जैसा',
+                      'मागच्यासारखे',
+                    ),
+                    child: TextButton.icon(
+                      onPressed: () => setState(() {
+                        purchaseKeys.remove(id);
+                        delivery.addAll(usual);
+                      }),
+                      icon: const Icon(Icons.replay, size: 18),
+                      label: Text(
+                        '${tr('Last', 'पिछला', 'मागील')} ${liters(usual.values.fold(0, (a, b) => a + b))}',
+                      ),
+                    ),
+                  ),
+                if (shown.length < milks.length)
+                  IconButton(
+                    tooltip: tr('Other milk', 'अन्य दूध', 'इतर दूध'),
+                    onPressed: () => setState(() => allMilks.add(id)),
+                    icon: const Icon(Icons.more_horiz),
+                  ),
+              ],
+            ),
           ),
           for (final m in shown)
             counterRow(
@@ -628,10 +639,10 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
             ),
           if (pending)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.only(top: 4, bottom: 4, right: 4),
               child: Row(
                 children: [
-                  Expanded(child: fit(money(total), style(22, 800))),
+                  Expanded(child: fit(money(total), style(19, 800))),
                   OutlinedButton(
                     onPressed: () => receive(id, paid: false),
                     child: Text(tr('Pay later', 'बाद में', 'नंतर देऊ')),
@@ -643,27 +654,6 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
                   ),
                 ],
               ),
-            )
-          else
-            Wrap(
-              children: [
-                if (usual.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: () => setState(() {
-                      purchaseKeys.remove(id);
-                      delivery.addAll(usual);
-                    }),
-                    icon: const Icon(Icons.replay),
-                    label: Text(
-                      '${tr('Same as last time', 'पिछली बार जैसा', 'मागच्यासारखे')} · ${liters(usual.values.fold(0, (a, b) => a + b))}',
-                    ),
-                  ),
-                if (shown.length < milks.length)
-                  TextButton(
-                    onPressed: () => setState(() => allMilks.add(id)),
-                    child: Text(tr('+ Other milk', '+ अन्य दूध', '+ इतर दूध')),
-                  ),
-              ],
             ),
         ],
       ),
@@ -689,6 +679,7 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => addSupplier(),
           decoration: InputDecoration(
+            isDense: true,
             prefixIcon: const Icon(Icons.person_search_outlined),
             hintText: tr(
               'Type supplier name',
@@ -746,28 +737,30 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               children: [
                 Row(
                   children: [
-                    logo(36),
-                    space,
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          fit(settings['shop'] ?? 'Milky Way', style(20, 800)),
-                          Text(
-                            DateFormat('EEE, d MMM yyyy').format(businessDate),
-                            style: style(13, 600, palette.onSurfaceVariant),
-                          ),
-                        ],
+                      child: Text.rich(
+                        TextSpan(
+                          text: settings['shop'] ?? 'Milky Way',
+                          style: style(17, 800),
+                          children: [
+                            TextSpan(
+                              text:
+                                  '   ${DateFormat('EEE, d MMM').format(businessDate)}',
+                              style: style(12, 600, palette.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     IconButton(
                       tooltip: 'Manage stock',
                       onPressed: () {
-                        cancel();
                         attempt(() async {
                           await inventory();
                           await widget.refresh();
@@ -782,8 +775,7 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
-                const SizedBox(height: 9),
-                if (!buy) ...[summaryBar(), gap],
+                if (!buy) ...[summaryBar(), const SizedBox(height: 2)],
                 if (milks.isNotEmpty)
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 150),
@@ -801,71 +793,36 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
             Material(
               color: palette.surface,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Column(
+                padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
+                child: Row(
                   children: [
-                    if (remaining > 0)
-                      TextButton(
-                        onPressed: cancel,
-                        child: Text('Paid in $remaining s   •   Cancel'),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          fit(money(total), style(22, 800)),
+                          Text(
+                            liters(ml),
+                            style: style(12, 600, palette.onSurfaceVariant),
+                          ),
+                        ],
                       ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: fit(
-                            '${tr("Total", "कुल", "एकूण")}  ·  ${liters(ml)}',
-                            style(16, 700),
-                          ),
-                        ),
-                        PopupMenuButton<String>(
-                          tooltip: 'Payment method',
-                          onOpened: cancel,
-                          onSelected: (s) => setState(() => method = s),
-                          itemBuilder: (_) => [
-                            for (final m in [
-                              'Unspecified',
-                              'Cash',
-                              'UPI',
-                              'Other',
-                            ])
-                              PopupMenuItem(value: m, child: Text(m)),
-                          ],
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Text(
-                              method == 'Unspecified'
-                                  ? 'Method ⌄'
-                                  : '$method ⌄',
-                              style: style(13),
-                            ),
-                          ),
-                        ),
-                        Flexible(
-                          child: FittedBox(
-                            child: valueText(money(total), style(26, 800)),
-                          ),
-                        ),
-                      ],
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: OutlinedButton(
-                            onPressed: ml == 0 ? null : () => checkout(true),
-                            child: Text(tr('Unpaid', 'उधार', 'उधार')),
-                          ),
-                        ),
-                        space,
-                        Expanded(
-                          flex: 3,
-                          child: FilledButton.icon(
-                            onPressed: () => checkout(false),
-                            icon: const Icon(Icons.check_rounded),
-                            label: Text(tr('Paid', 'भुगतान', 'पैसे मिळाले')),
-                          ),
-                        ),
-                      ],
+                    if (cart.isNotEmpty)
+                      IconButton(
+                        tooltip: tr('Clear', 'हटाएँ', 'काढा'),
+                        onPressed: () => edit(cart.clear),
+                        icon: const Icon(Icons.close),
+                      ),
+                    OutlinedButton(
+                      onPressed: ml == 0 ? null : () => checkout(true),
+                      child: Text(tr('Unpaid', 'उधार', 'उधार')),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: ml == 0 ? null : () => checkout(false),
+                      child: Text(tr('Paid', 'भुगतान', 'पैसे मिळाले')),
                     ),
                   ],
                 ),
@@ -922,19 +879,19 @@ class _RepeatButtonState extends State<RepeatButton> {
         scale: down ? 0.93 : 1,
         duration: const Duration(milliseconds: 100),
         child: Container(
-          width: 50,
-          height: 48,
+          width: 46,
+          height: 42,
           decoration: BoxDecoration(
             color: widget.plus ? mint : palette.surface,
             border: Border.all(
               color: widget.plus ? mint : palette.outlineVariant,
             ),
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
             widget.plus ? Icons.add : Icons.remove,
             color: widget.plus ? pine : palette.primary,
-            size: 26,
+            size: 22,
           ),
         ),
       ),

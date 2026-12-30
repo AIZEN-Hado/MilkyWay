@@ -118,11 +118,9 @@ class App extends ConsumerWidget {
       supportedLocales: const [Locale('en'), Locale('hi'), Locale('mr')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          disableAnimations:
-              settings['reduce'] == 'yes' ||
-              MediaQuery.disableAnimationsOf(context),
-        ),
+        data: MediaQuery.of(
+          context,
+        ).copyWith(disableAnimations: MediaQuery.disableAnimationsOf(context)),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
@@ -264,7 +262,7 @@ class _HomeState extends ConsumerState<Home> {
         ),
       ),
       bottomNavigationBar: NavigationBar(
-        height: 64,
+        height: 58,
         // Settings opens from the gear and belongs to no destination.
         selectedIndex: min(page, 2),
         indicatorColor: page == 3 ? Colors.transparent : null,

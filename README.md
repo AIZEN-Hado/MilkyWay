@@ -47,7 +47,7 @@ CI checks analysis, automated tests, a signed Android APK on an emulator and an 
 
 1. Start with no phone lock. Verify access is denied. Configure screen lock, retry, cancel and retry again.
 2. Check fingerprint success and rejection, phone PIN or pattern fallback, biometric lockout and Face ID where available. Restart the phone and reopen the shop offline.
-3. Background the app with a mixed order and a customer sheet open. Verify app previews hide the shop. Cancel authentication and check that no controls or order details are available. Unlock and confirm the order is preserved and auto-checkout remains cancelled.
+3. Background the app with a mixed order and a customer sheet open. Verify app previews hide the shop. Cancel authentication and check that no controls or order details are available. Unlock and confirm the order is preserved.
 4. Test sharing, file selection and restore across background transitions. Verify a restored backup cannot disable the device lock. Check upgrade from a PIN-enabled installation.
 5. Use the owner's Apple development team and distribution profile for iOS.
 
