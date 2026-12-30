@@ -1,0 +1,76 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:drift/native.dart';
+import 'package:milky_way/ledger/store.dart';
+
+void main() {
+  late Store db;
+  setUp(() async {
+    db = Store(NativeDatabase.memory());
+    await db.customStatement(
+      "INSERT INTO parties VALUES (1,1,'Farmer',''),(2,0,'Customer','')",
+    );
+  });
+  tearDown(() async => db.close());
+  const a = (milk: 1, ml: 500, units: 2, price: 3000);
+  const b = (milk: 2, ml: 1000, units: 3, price: 8000);
+  Future<int> loadMilk() => db.post('load', 'Purchase', [
+    (milk: 1, ml: 2000, units: 1, price: 8000),
+  ], party: 1);
+  test('exact parsing and half-up paise', () {
+    expect(parse('125.75', 3), 125750);
+    expect(proportional(6001, 500), 3001);
+    expect(() => parse('2.005'), throwsFormatException);
+  });
+  test('rollback even after first movement', () async {
+    await loadMilk();
+    await expectLater(db.post('a', 'Sale', [a, b]), throwsStateError);
+    expect((await db.milk(1)).stock, 2000);
+    expect((await db.history()).length, 1);
+  });
+  test(
+    'duplicate concurrent purchase, partial settlement and reversal',
+    () async {
+      expect((await Future.wait([loadMilk(), loadMilk()])).toSet().length, 1);
+      final id = await db.post('a', 'Sale', [a], party: 2, paid: 1000);
+      await db.post('s', 'Settlement', [], party: 2, paid: 2500);
+      expect(Store.due((await db.history(id: id)).single), 2500);
+      await expectLater(
+        db.post('err', 'Settlement', [], party: 2, paid: 2501),
+        throwsStateError,
+      );
+      expect((await db.milk(1)).stock, 1000);
+      await expectLater(db.undo(id), throwsStateError);
+      final last = await db.post('last', 'Sale', [a], paid: 6000);
+      await db.undo(last);
+      await db.undo(last);
+      expect((await db.milk(1)).stock, 1000);
+      expect((await db.milk(1)).valuation, 4000);
+    },
+  );
+  test('moving average and mixed order reversal', () async {
+    await loadMilk();
+    await db.post('more', 'Purchase', [
+      (milk: 1, ml: 2000, units: 1, price: 12000),
+      b,
+    ], party: 1);
+    final id = await db.post('sale', 'Sale', [a, b], paid: 30000);
+    expect((await db.history(id: id)).single['cost'], 29000);
+    await db.undo(id);
+    expect((await db.milk(2)).stock, 3000);
+    expect((await db.milk(1)).valuation, 20000);
+  });
+  test('thousands of exact stock changes', () async {
+    await db.post('opening', 'Opening stock', [
+      (milk: 1, ml: 2000000, units: 1, price: 0),
+    ]);
+    for (int i = 0; i < 2000; i++) {
+      await db.post('s$i', 'Sale', [a], paid: 6000);
+    }
+    expect((await db.milk(1)).stock, 0);
+    expect(await db.number("SELECT sum(total) FROM bills"), 12000000);
+    expect(
+      await db.number('SELECT count(*) FROM bills WHERE cost IS NULL'),
+      2000,
+    );
+  });
+}

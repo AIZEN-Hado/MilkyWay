@@ -1,0 +1,353 @@
+part of '../main.dart';
+
+Future<RowData> totals(String from, String until) async => (await db.rows(
+  """
+WITH entries AS (
+ SELECT b.*,coalesce(p.amount,0) paid,(SELECT sum(delta) FROM movements WHERE bill=b.id) ml,
+ coalesce((SELECT sum(amount) FROM allocations WHERE invoice=b.id),0) settled
+ FROM bills b LEFT JOIN payments p ON p.bill=b.id
+ WHERE b.day BETWEEN ? AND ? AND b.original IS NULL AND NOT EXISTS(SELECT 1 FROM bills r WHERE r.original=b.id)
+)
+SELECT coalesce(sum(ml) FILTER(WHERE kind='Purchase'),0) bought,
+ coalesce(-sum(ml) FILTER(WHERE kind='Sale'),0) sold,
+ coalesce(-sum(ml) FILTER(WHERE kind='Wastage'),0) waste,
+ count(*) FILTER(WHERE kind='Sale') orders,
+ coalesce(sum(total) FILTER(WHERE kind='Sale'),0) sales,
+ coalesce(sum(total) FILTER(WHERE kind='Purchase'),0) purchases,
+ coalesce(sum(total-paid-settled) FILTER(WHERE kind='Sale'),0) dues,
+ coalesce(sum(total-paid-settled) FILTER(WHERE kind IN ('Purchase','Opening due')),0) payable,
+ coalesce(sum(paid) FILTER(WHERE kind='Sale' OR (kind='Settlement' AND party IN (SELECT id FROM parties WHERE supplier=0))),0) received,
+ CASE WHEN count(*) FILTER(WHERE kind='Sale' AND cost IS NULL)=0 THEN coalesce(sum(cost) FILTER(WHERE kind='Sale'),0) END cogs
+ FROM entries
+ """,
+  [from, until],
+)).single;
+
+class Records extends StatefulWidget {
+  const Records({super.key});
+  @override
+  State<Records> createState() => _RecordsState();
+}
+
+class _RecordsState extends State<Records> {
+  int tab = 0, range = 0;
+  String from = today, until = today, search = '';
+  late Future<List<RowData>> data = fetch();
+  Future<List<RowData>> fetch() async {
+    if (tab == 0) {
+      final stats = await totals(from, until);
+      final opening = await db.number(
+        'SELECT sum(delta) FROM movements m JOIN bills b ON m.bill=b.id WHERE b.day<? OR (b.day=? AND b.kind=?)',
+        [from, from, 'Opening stock'],
+      );
+      final stock = await db.number('SELECT sum(stock) FROM milks');
+      return [
+        {...stats, 'opening': opening, 'stock': stock},
+        ...await db.history(from: from, until: until, search: search),
+      ];
+    }
+    if (tab == 3)
+      return db.rows(
+        """SELECT p.*,coalesce(sum(b.total-coalesce(pay.amount,0)-coalesce((SELECT sum(amount) FROM allocations WHERE invoice=b.id),0)),0) balance
+ FROM parties p LEFT JOIN bills b ON p.id=b.party AND b.kind IN ('Sale','Purchase','Opening due') AND b.day BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM bills WHERE original=b.id)
+ LEFT JOIN payments pay ON pay.bill=b.id WHERE instr(lower(p.name||' '||p.phone),lower(?))>0 GROUP BY p.id ORDER BY balance DESC,p.name""",
+        [from, until, search],
+      );
+    return db.history(
+      from: from,
+      until: until,
+      kind: tab == 1 ? 'Sale' : 'Purchase',
+      search: search,
+    );
+  }
+
+  void update() {
+    if (mounted) setState(() => data = fetch());
+  }
+
+  Future<void> period(int i) async {
+    final d = businessDate;
+    String a = today, b = today;
+    if (i == 1) a = b = dateKey(DateTime(d.year, d.month, d.day - 1));
+    if (i == 2) a = dateKey(DateTime(d.year, d.month, d.day - d.weekday + 1));
+    if (i == 3) a = dateKey(DateTime(d.year, d.month));
+    if (i == 4) {
+      final picked = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(1900),
+        lastDate: DateTime(2200),
+      );
+      if (picked == null) return;
+      a = dateKey(picked.start);
+      b = dateKey(picked.end);
+    }
+    from = a;
+    until = b;
+    range = i;
+    update();
+  }
+
+  Future<void> account(RowData p) async {
+    final id = p['id'], supplier = p['supplier'] == 1;
+    final bills = await db.history(party: id, from: from, until: until);
+    final valid = bills.where(
+      (r) => r['reversed'] == null && r['original'] == null,
+    );
+    final paid = valid.fold<int>(0, (s, b) => s + (b['paid'] as int));
+    final value = valid
+        .where((b) => ['Purchase', 'Sale'].contains(b['kind']))
+        .fold<int>(0, (s, b) => s + (b['total'] as int));
+    final quantities = await db.rows(
+      """SELECT label,sum(abs(delta)) q FROM movements m JOIN bills b ON b.id=m.bill WHERE b.party=? AND b.day BETWEEN ? AND ? AND b.original IS NULL AND NOT EXISTS(SELECT 1 FROM bills WHERE original=b.id) GROUP BY label""",
+      [id, from, until],
+    );
+    final due = valid.fold(0, (s, b) => s + Store.due(b));
+    await sheet<void>(
+      p['name'],
+      (_, done) => [
+        Text('${p['phone']}   $from – $until'),
+        pair(
+          supplier ? 'Supplied' : 'Purchased',
+          liters(quantities.fold(0, (s, r) => s + (r['q'] as int))),
+        ),
+        for (final r in quantities) pair(r['label'], liters(r['q'])),
+        pair('Value', money(value)),
+        pair('Payments in period', money(paid)),
+        pair('Still due on period bills', money(due)),
+        if (due > 0)
+          FilledButton(
+            onPressed: () async {
+              final s = await ask(
+                supplier ? 'Pay supplier' : 'Receive payment',
+                initial: decimal(due),
+              );
+              if (s == null) return;
+              await attempt(() async {
+                await db.post(
+                  token(),
+                  'Settlement',
+                  [],
+                  party: id,
+                  paid: parse(s),
+                  from: from,
+                  until: until,
+                );
+                done();
+                update();
+              });
+            },
+            child: Text(supplier ? 'Pay supplier' : 'Receive payment'),
+          ),
+        TextButton(
+          onPressed: () => exportRows(
+            '${p['name']} · $from – $until · Due ${money(due)}',
+            bills,
+          ),
+          child: const Text('Share statement'),
+        ),
+        for (final b in bills) entry(b),
+      ],
+    );
+  }
+
+  Widget entry(RowData b) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    onTap: () => receipt(b['id']),
+    title: Text('MW-${b["id"]}  ·  ${b["kind"]}', style: style(15, 800)),
+    subtitle: Text('${b["day"]}  ${b["person"]} ${b["labels"] ?? ""}'),
+    trailing: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          b['kind'] == 'Settlement'
+              ? money(b['paid'])
+              : b['total'] == 0
+              ? liters(b['volume'] ?? 0)
+              : money(b['total']),
+          style: style(16, 800),
+        ),
+        if (b['reversed'] != null)
+          const Text('Reversed')
+        else if (Store.due(b) > 0)
+          Text(
+            'Due ${money(Store.due(b))}',
+            style: style(
+              12,
+              700,
+              palette.brightness == Brightness.dark
+                  ? Colors.amber
+                  : const Color(0xff845000),
+            ),
+          ),
+      ],
+    ),
+  );
+  Widget overview(RowData s) => Column(
+    children: [
+      pair('Opening stock', liters(s['opening'])),
+      pair('Purchased', liters(s['bought'])),
+      pair('Sold', liters(s['sold'])),
+      pair('Wastage', liters(s['waste'])),
+      pair('Stock now', liters(s['stock'])),
+      const Divider(),
+      pair('Sales · ${s["orders"]} orders', money(s['sales'])),
+      pair('Payments received', money(s['received'])),
+      pair('Customer dues', money(s['dues'])),
+      pair('Supplier payables', money(s['payable'])),
+      pair('Purchases', money(s['purchases'])),
+      pair(
+        'Cost of goods sold',
+        s['cogs'] == null ? 'Unknown' : money(s['cogs']),
+      ),
+      pair(
+        'Est. gross profit',
+        s['cogs'] == null ? 'Unavailable' : money(s['sales'] - s['cogs']),
+      ),
+      Text(
+        s['cogs'] == null
+            ? 'Some milk has no known cost.'
+            : 'Weighted average cost, before operating expenses.',
+      ),
+      title('Activity'),
+    ],
+  );
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(child: title('Records')),
+                IconButton(
+                  tooltip: 'Export',
+                  icon: const Icon(Icons.ios_share),
+                  onPressed: () async {
+                    final rows = await data;
+                    await exportRows(
+                      '$from – $until',
+                      tab == 0 ? rows.skip(1).toList() : rows,
+                    );
+                  },
+                ),
+              ],
+            ),
+            segments(['Overview', 'Sales', 'Purchases', 'Accounts'], tab, (v) {
+              tab = v;
+              update();
+            }),
+            strip([
+              for (final (i, label) in [
+                'Today',
+                'Yesterday',
+                'This week',
+                'This month',
+                'Custom',
+              ].indexed)
+                chip(label, range == i, () => period(i)),
+            ]),
+            if (range == 4) Text('$from – $until'),
+            TextField(
+              onChanged: (v) {
+                search = v;
+                update();
+              },
+              decoration: const InputDecoration(
+                isDense: true,
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Receipt, name or milk',
+              ),
+            ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: FutureBuilder(
+          future: data,
+          builder: (c, s) {
+            if (s.hasError)
+              return const Center(child: Text('Unable to read records'));
+            if (s.connectionState != ConnectionState.done)
+              return const SizedBox.shrink();
+            final rows = s.data!;
+            return ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: rows.length + 1,
+              itemBuilder: (c, i) {
+                if (i == rows.length)
+                  return rows.isEmpty || (tab == 0 && i == 1)
+                      ? const Center(child: Text('No activity in this period'))
+                      : gap;
+                final r = rows[i];
+                if (tab == 0 && i == 0) return overview(r);
+                if (tab == 3)
+                  return ListTile(
+                    onTap: () => account(r),
+                    title: Text(r['name']),
+                    subtitle: Text(
+                      r['supplier'] == 1 ? 'Supplier' : 'Customer',
+                    ),
+                    trailing: Text(money(r['balance']), style: style(16, 800)),
+                  );
+                return entry(r);
+              },
+            );
+          },
+        ),
+      ),
+    ],
+  );
+}
+
+Future<void> receipt(int id) async {
+  final b = (await db.history(id: id)).single;
+  final lines = await db.rows('SELECT * FROM movements WHERE bill=?', [id]);
+  final due = Store.due(b);
+  final content = [
+    b['header'] as String,
+    'MW-$id · ${b["kind"]}',
+    DateFormat('d MMM yyyy · HH:mm')
+        .format(DateTime.fromMillisecondsSinceEpoch(b['stamp'])),
+    if (b['person'] != '') b['person'] as String,
+    if (b['note'] != '') b['note'] as String,
+    for (final r in lines)
+      '${r["label"]} · ${pack(r["ml"])} × ${r["units"]} @ ${money(r["price"])} = ${money(r["amount"])}',
+    'Quantity   ${liters((b["volume"] as int? ?? 0).abs())}',
+    'Total   ${money(b["total"])}',
+    'Paid   ${money(b["paid"])}   ${b["method"] ?? ""}',
+    if (b['settled'] != 0) 'Settled later   ${money(b["settled"])}',
+    'Outstanding   ${money(due)}',
+    if (b['reversed'] != null)
+      'REVERSED'
+    else if (['Sale', 'Purchase'].contains(b['kind']))
+      due == 0
+          ? 'Paid'
+          : due == b['total']
+          ? 'Unpaid'
+          : 'Partially paid',
+  ];
+  await sheet<void>(
+    'Receipt',
+    (_, done) => [
+      for (final line in content)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text(line, style: style(16, 600)),
+        ),
+      gap,
+      FilledButton.icon(
+        onPressed: () => attempt(() => document('MW-$id', content)),
+        icon: const Icon(Icons.ios_share),
+        label: const Text('Share PDF'),
+      ),
+      TextButton(
+        onPressed: () =>
+            attempt(() => document('MW-$id', content, printIt: true)),
+        child: const Text('Print or save PDF'),
+      ),
+    ],
+  );
+}
