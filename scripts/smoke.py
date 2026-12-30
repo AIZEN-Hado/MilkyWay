@@ -32,8 +32,9 @@ def wait(pattern, seconds=60, before=None):
             print("Seen:", pattern)
             return text
         time.sleep(2)
-    print(text)
-    print(adb("logcat", "-d", "-t", "300", "flutter:V", "AndroidRuntime:E", "*:S"))
+    print("On screen:", re.findall(r'(?:text|content-desc)="([^"]+)"', text))
+    log = adb("logcat", "-d").splitlines()
+    print("\n".join([x for x in log if re.search(r"flutter|AndroidRuntime|Biometric|local_?auth|milky", x, re.I)][-150:]))
     sys.exit(f"Did not see {pattern}")
 
 

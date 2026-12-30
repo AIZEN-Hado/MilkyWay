@@ -102,7 +102,9 @@ class _DeviceGateState extends State<DeviceGate> with WidgetsBindingObserver {
           'Your shop is locked. Try again when you’re ready.',
         _ => 'Phone authentication is unavailable. Check your screen lock and try again.',
       };
-    } catch (_) {
+    } catch (e, stack) {
+      // Device log only: without it a locked-out shop cannot be diagnosed.
+      debugPrint('Milky Way unlock failed: $e\n$stack');
       _message = initializing
           ? 'Could not open your shop. Check device storage and try again.'
           : 'Could not verify your phone lock. Please try again.';
