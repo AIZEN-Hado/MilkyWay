@@ -53,14 +53,40 @@ def enter_pin():
         time.sleep(3)
 
 
+def failures():
+    lines = adb("logcat", "-d", "-s", "flutter").splitlines()
+    return [x for x in lines if " flutter " in x]
+
+
 result = adb("install", "-r", sys.argv[1])
 print(result)
 if "Success" not in result:
     sys.exit("Install failed")
+# A common phone size; the default test device is tiny.
+adb("shell", "wm", "size", "1080x2340")
+adb("shell", "wm", "density", "420")
 adb("shell", "locksettings", "set-pin", PIN)
-adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-time.sleep(8)
-wait("Set up my shop", 120, enter_pin)
+
+# A lock that fails only sometimes still shuts a shopkeeper out: start cold often.
+bad = 0
+for attempt in range(8):
+    adb("shell", "am", "force-stop", APP)
+    adb("logcat", "-c")
+    adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+    time.sleep(4 if attempt % 2 else 8)
+    adb("shell", "input", "text", PIN)
+    adb("shell", "input", "keyevent", "66")
+    time.sleep(4)
+    text = screen()
+    ok = "Set up my shop" in text
+    print("Cold start", attempt + 1, "ok" if ok else re.findall(r'(?:text|content-desc)="([^"]+)"', text))
+    print("\n".join(failures()))
+    if "Milky Way unlock failed" in "\n".join(failures()):
+        bad += 1
+if bad:
+    sys.exit(f"Unlock failed on {bad} of 8 cold starts")
+
+wait("Set up my shop", 60, enter_pin)
 tap("Try a demo shop")
 wait("Meadow Dairy")
 tap("Records")
