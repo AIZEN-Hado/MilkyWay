@@ -132,32 +132,36 @@ Widget segments(List<String> labels, int index, ValueChanged<int> change) =>
         children: [
           for (final (i, l) in labels.indexed)
             Expanded(
-              child: GestureDetector(
-                onTap: () => change(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  height: 42,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: i == index ? palette.surface : Colors.transparent,
-                    borderRadius: BorderRadius.circular(13),
-                    boxShadow: i == index
-                        ? const [
-                            BoxShadow(
-                              color: Color(0x13000000),
-                              blurRadius: 4,
-                              offset: Offset(0, 1),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: fit(
-                    local(l),
-                    style(
-                      labels.length > 2 ? 13 : 16,
-                      800,
-                      i == index ? palette.primary : palette.onSurfaceVariant,
+              child: Semantics(
+                button: true,
+                selected: i == index,
+                child: GestureDetector(
+                  onTap: () => change(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    height: 42,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: i == index ? palette.surface : Colors.transparent,
+                      borderRadius: BorderRadius.circular(13),
+                      boxShadow: i == index
+                          ? const [
+                              BoxShadow(
+                                color: Color(0x13000000),
+                                blurRadius: 4,
+                                offset: Offset(0, 1),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: fit(
+                      local(l),
+                      style(
+                        labels.length > 2 ? 13 : 16,
+                        800,
+                        i == index ? palette.primary : palette.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
@@ -370,6 +374,7 @@ String local(String label) {
     'Yesterday': ('कल', 'काल'),
     'This week': ('इस सप्ताह', 'हा आठवडा'),
     'This month': ('इस महीने', 'हा महिना'),
+    'All time': ('अब तक', 'आतापर्यंत'),
     'Custom': ('अवधि चुनें', 'कालावधी निवडा'),
     'Counter': ('काउंटर', 'काउंटर'),
     'Paid': ('भुगतान', 'पैसे दिले'),
@@ -399,6 +404,7 @@ String local(String label) {
     'Shop name': ('दुकान का नाम', 'दुकानाचे नाव'),
     'Receipt': ('रसीद', 'पावती'),
     'Undo': ('वापस लें', 'पूर्ववत करा'),
+    'Restore backup': ('बैकअप वापस लाएँ', 'बॅकअप परत आणा'),
     'Share PDF': ('PDF साझा करें', 'PDF शेअर करा'),
     'Cash': ('नकद', 'रोख'),
     'Other': ('अन्य', 'इतर'),

@@ -3342,6 +3342,10 @@ abstract class _$Store extends GeneratedDatabase {
   );
   late final Payments payments = Payments(this);
   late final Allocations allocations = Allocations(this);
+  late final Index invoiceAllocations = Index(
+    'invoice_allocations',
+    'CREATE INDEX invoice_allocations ON allocations (invoice)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3359,6 +3363,7 @@ abstract class _$Store extends GeneratedDatabase {
     movementHistory,
     payments,
     allocations,
+    invoiceAllocations,
   ];
 }
 

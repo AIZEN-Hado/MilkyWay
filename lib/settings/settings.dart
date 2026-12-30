@@ -538,6 +538,13 @@ class Setup extends StatelessWidget {
                 'Demo records stay separate from your shop.',
                 textAlign: TextAlign.center,
               ),
+              TextButton(
+                onPressed: () => attempt(() async {
+                  await restore();
+                  await refresh();
+                }),
+                child: Text(local('Restore backup')),
+              ),
             ] else ...[
               title(settings['shop']!),
               const Text(
@@ -671,7 +678,13 @@ class Settings extends StatelessWidget {
         () async => exportRows('All records', await db.history()),
       ),
       if (!demo) ...[
-        link('Encrypted backup', backup),
+        link(
+          'Encrypted backup · ${settings['backup'] == null ? 'never saved' : 'last ${settings['backup']}'}',
+          () async {
+            await backup();
+            await refresh();
+          },
+        ),
         link('Restore backup', () async {
           await restore();
           await refresh();

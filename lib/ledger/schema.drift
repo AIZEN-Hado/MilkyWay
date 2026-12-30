@@ -38,3 +38,4 @@ CREATE TABLE allocations (
  payment INTEGER NOT NULL REFERENCES payments(bill), invoice INTEGER NOT NULL REFERENCES bills(id),
  amount INTEGER NOT NULL CHECK(amount>0), PRIMARY KEY(payment,invoice)
 ) AS Dballocations;
+CREATE INDEX invoice_allocations ON allocations(invoice);

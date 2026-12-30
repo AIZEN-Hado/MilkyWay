@@ -62,8 +62,14 @@ class _RecordsState extends State<Records> {
     );
   }
 
+  String get span => range == 5 ? local('All time') : '$from – $until';
+
   void update() {
-    if (mounted) setState(() => data = fetch());
+    if (!mounted) return;
+    // A setState callback must not return the future.
+    setState(() {
+      data = fetch();
+    });
   }
 
   Future<void> period(int i) async {
@@ -72,6 +78,7 @@ class _RecordsState extends State<Records> {
     if (i == 1) a = b = dateKey(DateTime(d.year, d.month, d.day - 1));
     if (i == 2) a = dateKey(DateTime(d.year, d.month, d.day - d.weekday + 1));
     if (i == 3) a = dateKey(DateTime(d.year, d.month));
+    if (i == 5) a = '1900-01-01';
     if (i == 4) {
       final picked = await showDateRangePicker(
         context: context,
@@ -106,7 +113,7 @@ class _RecordsState extends State<Records> {
     await sheet<void>(
       p['name'],
       (_, done) => [
-        Text('${p['phone']}   $from – $until'),
+        Text('${p['phone']}   $span'),
         pair(
           supplier ? 'Supplied' : 'Purchased',
           liters(quantities.fold(0, (s, r) => s + (r['q'] as int))),
@@ -140,20 +147,22 @@ class _RecordsState extends State<Records> {
             child: Text(supplier ? 'Pay supplier' : 'Receive payment'),
           ),
         TextButton(
-          onPressed: () => exportRows(
-            '${p['name']} · $from – $until · Due ${money(due)}',
-            bills,
-          ),
+          onPressed: () =>
+              exportRows('${p['name']} · $span · Due ${money(due)}', bills),
           child: const Text('Share statement'),
         ),
-        for (final b in bills) entry(b),
+        for (final b in bills) entry(b, done),
       ],
     );
   }
 
-  Widget entry(RowData b) => ListTile(
+  Widget entry(RowData b, [VoidCallback? undone]) => ListTile(
     contentPadding: EdgeInsets.zero,
-    onTap: () => receipt(b['id']),
+    onTap: () => attempt(() async {
+      if (!await receipt(b['id'])) return;
+      undone?.call();
+      update();
+    }),
     title: Text('MW-${b["id"]}  ·  ${b["kind"]}', style: style(15, 800)),
     subtitle: Text('${b["day"]}  ${b["person"]} ${b["labels"] ?? ""}'),
     trailing: Column(
@@ -229,7 +238,7 @@ class _RecordsState extends State<Records> {
                   onPressed: () async {
                     final rows = await data;
                     await exportRows(
-                      '$from – $until',
+                      span,
                       tab == 0 ? rows.skip(1).toList() : rows,
                     );
                   },
@@ -237,8 +246,17 @@ class _RecordsState extends State<Records> {
               ],
             ),
             segments(['Overview', 'Sales', 'Purchases', 'Accounts'], tab, (v) {
+              // Debts outlive the day, so accounts open on everything owed.
+              final enter = v == 3 && tab != 3 && range == 0;
+              final leave = v != 3 && tab == 3 && range == 5;
               tab = v;
-              update();
+              if (enter) {
+                period(5);
+              } else if (leave) {
+                period(0);
+              } else {
+                update();
+              }
             }),
             strip([
               for (final (i, label) in [
@@ -247,6 +265,7 @@ class _RecordsState extends State<Records> {
                 'This week',
                 'This month',
                 'Custom',
+                'All time',
               ].indexed)
                 chip(label, range == i, () => period(i)),
             ]),
@@ -307,7 +326,8 @@ class _RecordsState extends State<Records> {
   );
 }
 
-Future<void> receipt(int id) async {
+/// Returns true when the bill was reversed from the receipt.
+Future<bool> receipt(int id) async {
   final b = (await db.history(id: id)).single;
   final lines = await db.rows('SELECT * FROM movements WHERE bill=?', [id]);
   final due = Store.due(b);
@@ -334,7 +354,7 @@ Future<void> receipt(int id) async {
           ? 'Unpaid'
           : 'Partially paid',
   ];
-  await sheet<void>(
+  final undo = await sheet<bool>(
     'Receipt',
     (_, done) => [
       for (final line in content)
@@ -353,6 +373,23 @@ Future<void> receipt(int id) async {
             attempt(() => document('MW-$id', content, printIt: true)),
         child: const Text('Print or save PDF'),
       ),
+      if (['Sale', 'Purchase'].contains(b['kind']) &&
+          b['reversed'] == null &&
+          b['settled'] == 0)
+        TextButton(
+          onPressed: () => done(true),
+          child: Text(local('Undo'), style: style(15, 700, palette.error)),
+        ),
     ],
   );
+  if (undo != true ||
+      !await confirm(
+        'Undo MW-$id?',
+        'This adds a reversing entry and restores the stock. Both entries stay in your records.',
+      )) {
+    return false;
+  }
+  await db.undo(id);
+  notice('MW-$id reversed');
+  return true;
 }

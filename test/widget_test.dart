@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +43,77 @@ void main() {
       expect(summary['sales'], 0);
     },
   );
+  test('backup opens only with its password and rejects other files', () async {
+    final db = app.db = Store(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db.pref('ready', 'yes');
+    await db.pref('shop', 'श्री कृष्ण डेयरी');
+    final bytes = await app.encodeBackup('correct horse');
+    await db.pref('shop', 'Changed');
+    await expectLater(app.decodeBackup(bytes, 'wrong horse'), throwsStateError);
+    await expectLater(app.decodeBackup(Uint8List(0), 'x'), throwsStateError);
+    await app.replaceData(await app.decodeBackup(bytes, 'correct horse'));
+    expect((await db.prefs())['shop'], 'श्री कृष्ण डेयरी');
+  });
+  testWidgets('older debts show in accounts and a bill can be undone later', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(400, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final db = app.db = Store(NativeDatabase.memory());
+    late int id;
+    await t.runAsync(() async {
+      await db.pref('shop', 'Meadow Dairy');
+      await db.pref('ready', 'yes');
+      await db.customStatement("INSERT INTO parties VALUES(1,0,'Anita','')");
+      await db.post(token(), 'Opening stock', [
+        (milk: 1, ml: 5000, units: 1, price: 20000),
+      ]);
+      id = await db.post(token(), 'Sale', [
+        (milk: 1, ml: 1000, units: 2, price: 6000),
+      ], party: 1);
+      await db.customStatement("UPDATE bills SET day='2020-01-01'");
+      app.settings = await db.prefs();
+    });
+    await t.pumpWidget(const ProviderScope(child: app.App()));
+    Future<void> settle() async {
+      for (var i = 0; i < 3; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await t.pumpAndSettle();
+      }
+    }
+
+    Future<void> tap(String text) async {
+      await t.tap(find.text(text).last);
+      await settle();
+    }
+
+    await settle();
+    expect(find.text('3 L'), findsOneWidget);
+    await tap('Records');
+    await tap('Accounts');
+    expect(find.text('₹120'), findsOneWidget);
+    await tap('Anita');
+    await t.tap(find.textContaining('MW-$id'));
+    await settle();
+    await tap('Undo');
+    await tap('Confirm');
+    expect(find.text('₹120'), findsNothing);
+    await tap('Counter');
+    expect(find.text('5 L'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.runAsync(() => db.close());
+  });
+  testWidgets('Hindi receipt lines are drawn as shaped pictures', (t) async {
+    await t.runAsync(() async {
+      final image = await app.shapedLine('श्री कृष्ण डेयरी');
+      expect(image.width, greaterThan(1000));
+      expect(image.height, greaterThan(20));
+    });
+  });
   testWidgets('small Android counter keeps every rapid tap across categories', (
     t,
   ) async {

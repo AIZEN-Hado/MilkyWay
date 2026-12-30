@@ -71,7 +71,7 @@ class Store extends _$Store implements Ledger {
   }
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
@@ -84,8 +84,12 @@ class Store extends _$Store implements Ledger {
         await addMilk(name, [6000, 8000, 6600][i], i);
       }
     },
-    onUpgrade: (m, from, to) async =>
-        throw UnsupportedError('Unsupported version $from'),
+    onUpgrade: (m, from, to) async {
+      if (from < 1 || from > to) {
+        throw UnsupportedError('Unsupported version $from');
+      }
+      if (from < 2) await m.createIndex(invoiceAllocations);
+    },
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys=ON');
       await customStatement('PRAGMA synchronous=FULL');

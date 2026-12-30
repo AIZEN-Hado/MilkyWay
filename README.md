@@ -26,14 +26,17 @@ Android release builds remove Internet permission and use a secure window to pre
 - Quantities use whole millilitres. Prices are integer hundredths of the selected currency. Each derived pack price rounds half up, then multiplies by the unit count. Purchase amounts round once per category.
 - The ledger stores a shop snapshot and movement lines for each numbered bill. The business date is fixed at commit. A unique order token, payments and stock writes share one SQLite transaction. Undo posts a linked reversing entry and restores the prior valuation only if no later movement or settlement intervened.
 - Gross profit uses the weighted cost of stock issued on sales. Unknown costs and negative inventory invalidate the affected valuation until the category reaches zero. Wastage and physical returns are stock operations. They do not create a cash refund.
-- Accounts show remaining debt on invoices in the selected date range. Settlements allocate oldest first within that range. Receipts are commercial records, not certified tax invoices.
-- Backup uses authenticated AES-GCM encryption with a password-derived key. Store the password separately. Restore replaces the ledger in a database transaction, checks integrity and never imports authentication settings. Device storage protection still matters because the working database is plain SQLite.
+- Accounts open on all time, so older debts stay visible, and show remaining debt on invoices in the selected date range. Settlements allocate oldest first within that range and cannot be reversed in the app.
+- A sale or purchase can be undone from its receipt until it is settled or the same milk moves again. Receipts are commercial records, not certified tax invoices.
+- Backup uses authenticated AES-GCM encryption with a password-derived key. Store the password separately. A new phone can restore from the first screen. Restore replaces the ledger in a database transaction, checks integrity and never imports authentication settings. Device storage protection still matters because the working database is plain SQLite.
 
 ## Release checks
 
 Use a disposable shop on a physical device. Check cold launch and process termination in airplane mode, date rollover, storage exhaustion, print/share, device authentication, restore after reinstall and corrupted backup rejection. Verify Hindi and Marathi text rendering, large text and screen reader labels. Configure production signing before distributing either platform.
 
 Profile a representative Android device in profile mode. Measure tap-to-frame latency, commit-to-ready latency and frame timings with DevTools. Target under 100 ms tap feedback, under 300 ms typical checkout and 60 fps. Time ordinary orders with shopkeepers against the three-second goal. Automated tests alone cannot validate these targets.
+
+PDFs embed Hindi and Marathi lines as pictures because the PDF library cannot shape Devanagari. `assets/manrope-600.ttf` is Manrope fixed at weight 600 for the same library.
 
 The bundled Manrope and Noto Sans Devanagari licenses are in assets.
 
@@ -46,4 +49,4 @@ CI checks analysis, automated tests, an Android release bundle and an unsigned i
 2. Check fingerprint success and rejection, phone PIN or pattern fallback, biometric lockout and Face ID where available. Restart the phone and reopen the shop offline.
 3. Background the app with a mixed order and a customer sheet open. Verify app previews hide the shop. Cancel authentication and check that no controls or order details are available. Unlock and confirm the order is preserved and auto-checkout remains cancelled.
 4. Test sharing, file selection and restore across background transitions. Verify a restored backup cannot disable the device lock. Check upgrade from a PIN-enabled installation.
-5. For Android distribution supply MILKYWAY_KEYSTORE (absolute path), MILKYWAY_KEY_ALIAS, MILKYWAY_STORE_PASSWORD and MILKYWAY_KEY_PASSWORD through a secure build environment. Build with `flutter build appbundle --release` and verify the upload certificate. Without those credentials the release is unsigned. Use the owner's Apple development team and distribution profile for iOS.
+5. For Android distribution supply MILKYWAY_KEYSTORE (absolute path), MILKYWAY_KEY_ALIAS, MILKYWAY_STORE_PASSWORD and MILKYWAY_KEY_PASSWORD through a secure build environment. Build with `flutter build appbundle --release` and verify the upload certificate. Without those credentials the release is unsigned. The `Signed Android release` workflow does this on a `v*` tag, using the repository secrets MILKYWAY_KEYSTORE_BASE64 (the keystore file, base64 encoded), MILKYWAY_KEY_ALIAS, MILKYWAY_STORE_PASSWORD and MILKYWAY_KEY_PASSWORD. Raise the build number in `pubspec.yaml` before each upload. Use the owner's Apple development team and distribution profile for iOS.

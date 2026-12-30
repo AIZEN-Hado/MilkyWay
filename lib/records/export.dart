@@ -10,31 +10,58 @@ Future<void> share(String name, String mime, Uint8List bytes) async {
   );
 }
 
+final _devanagari = RegExp(r'[\u0900-\u097f]');
+final _lineWidth = PdfPageFormat.a4.availableWidth;
+
+/// The pdf package cannot shape Devanagari: vowel signs and conjuncts print in
+/// the wrong place. Let Flutter shape those lines and embed them as pictures.
+Future<pw.ImageProvider> shapedLine(String line) async {
+  const scale = 3.0;
+  final text = TextPainter(
+    text: TextSpan(text: line, style: style(12, 600, Colors.black)),
+    textDirection: TextDirection.ltr,
+  )..layout(maxWidth: _lineWidth);
+  final recorder = PictureRecorder();
+  final canvas = Canvas(recorder)..scale(scale);
+  text.paint(canvas, Offset.zero);
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(
+    (_lineWidth * scale).ceil(),
+    (text.height * scale).ceil(),
+  );
+  try {
+    final png = await image.toByteData(format: ImageByteFormat.png);
+    return pw.MemoryImage(png!.buffer.asUint8List());
+  } finally {
+    image.dispose();
+    picture.dispose();
+    text.dispose();
+  }
+}
+
 Future<void> document(
   String name,
   List<String> lines, {
   bool printIt = false,
 }) async {
   final doc = pw.Document();
-  final font = pw.Font.ttf(await rootBundle.load('assets/manrope.ttf'));
-  final deva = pw.Font.ttf(
-    await rootBundle.load('assets/notosansdevanagari.ttf'),
-  );
+  // The pdf package ignores variable font axes, so use a static weight.
+  final font = pw.Font.ttf(await rootBundle.load('assets/manrope-600.ttf'));
+  final images = {
+    for (final line in lines)
+      if (_devanagari.hasMatch(line)) line: await shapedLine(line),
+  };
   doc.addPage(
     pw.MultiPage(
+      pageFormat: PdfPageFormat.a4,
       maxPages: 5000,
       build: (_) => [
         for (final line in lines)
           pw.Padding(
             padding: const pw.EdgeInsets.only(bottom: 8),
-            child: pw.Text(
-              line,
-              style: pw.TextStyle(
-                font: font,
-                fontFallback: [deva],
-                fontSize: 12,
-              ),
-            ),
+            child: images.containsKey(line)
+                ? pw.Image(images[line]!, width: _lineWidth)
+                : pw.Text(line, style: pw.TextStyle(font: font, fontSize: 12)),
           ),
       ],
     ),
@@ -89,7 +116,8 @@ Future<void> exportRows(String heading, List<RowData> rows) async {
             await share(
               'milky-way.csv',
               'text/csv',
-              Uint8List.fromList(utf8.encode(csv)),
+              // The byte order mark lets Excel read Hindi, Marathi and ₹.
+              Uint8List.fromList(utf8.encode('\ufeff$csv')),
             );
           });
         },
@@ -141,10 +169,17 @@ Future<void> backup() async {
   if (await ask('Repeat password', secret: true, number: false) != password) {
     throw StateError('Passwords differ');
   }
-  await FilePicker.saveFile(
+  notice('Encrypting backup…');
+  final saved = await FilePicker.saveFile(
     fileName: 'MilkyWay-$today.mw',
     bytes: await encodeBackup(password),
   );
+  if (saved == null) {
+    notice('Backup not saved');
+    return;
+  }
+  await db.pref('backup', today);
+  notice('Backup saved. Keep the password somewhere safe.');
 }
 
 Future<void> restore() async {
@@ -153,7 +188,23 @@ Future<void> restore() async {
   final bytes = await files.first.readAsBytes();
   final password = await ask('Backup password', secret: true, number: false);
   if (password == null) return;
-  if (bytes.first != 1) throw StateError('Unsupported backup');
+  notice('Opening backup…');
+  final data = await decodeBackup(bytes, password);
+  if (!await confirm(
+    'Replace shop data?',
+    'This replaces all business records on this device with the selected backup. Make a current backup first.',
+  )) {
+    return;
+  }
+  await replaceData(data);
+  notice('Restored');
+}
+
+Future<RowData> decodeBackup(Uint8List bytes, String password) async {
+  // Version byte, salt, nonce and authentication tag.
+  if (bytes.length <= 41 || bytes.first != 1) {
+    throw StateError('This is not a Milky Way backup');
+  }
   final aes = AesGcm.with256bits();
   final key = await derive(password, bytes.sublist(1, 13));
   final List<int> plain;
@@ -169,15 +220,7 @@ Future<void> restore() async {
   } catch (_) {
     throw StateError('Wrong password or damaged backup');
   }
-  final data = jsonDecode(utf8.decode(plain)) as RowData;
-  if (!await confirm(
-    'Replace shop data?',
-    'This replaces all business records on this device with the selected backup. Make a current backup first.',
-  )) {
-    return;
-  }
-  await replaceData(data);
-  notice('Restored');
+  return jsonDecode(utf8.decode(plain)) as RowData;
 }
 
 Future<void> replaceData(RowData data) async {

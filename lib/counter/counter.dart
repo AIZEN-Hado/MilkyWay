@@ -46,7 +46,7 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
   void didUpdateWidget(Counter old) {
     super.didUpdateWidget(old);
     if (!widget.active) cancel();
-    if (old.version != widget.version) reload();
+    if (old.version != widget.version || !old.active && widget.active) reload();
   }
 
   @override
@@ -88,6 +88,7 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
       packs = ps;
       rates = rs;
       suppliers = people;
+      if (!people.any((p) => p['id'] == supplier)) supplier = null;
       if (!ms.any((m) => m.id == selected) && ms.isNotEmpty) {
         selected = ms.first.id;
       }
@@ -247,7 +248,9 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
                   onPressed: () {
                     cancel();
                     messenger.currentState?.hideCurrentSnackBar();
-                    receipt(id);
+                    attempt(() async {
+                      if (await receipt(id)) await widget.refresh();
+                    });
                   },
                   child: Text(local('Receipt')),
                 ),
@@ -445,7 +448,7 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            RepeatButton(false, minus),
+            RepeatButton(false, label, minus),
             SizedBox(
               width: buy ? 76 : 58,
               child: InkWell(
@@ -457,7 +460,7 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            RepeatButton(true, plus),
+            RepeatButton(true, label, plus),
           ],
         ),
       ),
@@ -708,8 +711,9 @@ class _CounterState extends State<Counter> with WidgetsBindingObserver {
 }
 
 class RepeatButton extends StatefulWidget {
-  const RepeatButton(this.plus, this.tap, {super.key});
+  const RepeatButton(this.plus, this.label, this.tap, {super.key});
   final bool plus;
+  final String label;
   final VoidCallback tap;
   @override
   State<RepeatButton> createState() => _RepeatButtonState();
@@ -732,7 +736,7 @@ class _RepeatButtonState extends State<RepeatButton> {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: widget.plus ? 'Increase' : 'Decrease',
+    label: '${widget.plus ? 'Increase' : 'Decrease'} ${widget.label}',
     child: GestureDetector(
       onTapDown: (_) => setState(() => down = true),
       onTapCancel: stop,

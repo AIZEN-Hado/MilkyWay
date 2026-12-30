@@ -47,6 +47,28 @@ void main() {
       db = Store(NativeDatabase.memory());
     },
   );
+  test('version 1 shop upgrades with its records intact', () async {
+    final dir = await Directory.systemTemp.createTemp('milky-test');
+    final file = File('${dir.path}/shop.sqlite');
+    final old = Store(NativeDatabase(file));
+    await old.post('stock', 'Opening stock', [
+      (milk: 1, ml: 2000, units: 1, price: 9000),
+    ]);
+    await old.customStatement('DROP INDEX invoice_allocations');
+    await old.customStatement('PRAGMA user_version=1');
+    await old.close();
+    final upgraded = Store(NativeDatabase(file));
+    expect((await upgraded.milk(1)).stock, 2000);
+    expect(
+      await upgraded.number(
+        "SELECT count(*) FROM sqlite_master WHERE name='invoice_allocations'",
+      ),
+      1,
+    );
+    expect(await upgraded.number('PRAGMA user_version'), 2);
+    await upgraded.close();
+    await dir.delete(recursive: true);
+  });
   test('exact parsing and half-up paise', () {
     expect(parse('125.75', 3), 125750);
     expect(proportional(6001, 500), 3001);
