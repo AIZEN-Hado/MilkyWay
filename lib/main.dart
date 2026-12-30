@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show max, min;
 import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
 import 'package:material_ui/material_ui.dart';
@@ -238,19 +239,21 @@ class _HomeState extends ConsumerState<Home> {
               ),
             Expanded(
               child: IndexedStack(
-                index: page,
+                index: max(0, page - 1),
                 children: [
                   Counter(
-                    active: page == 0,
+                    active: page < 2,
+                    buy: page == 1,
+                    openSettings: () => setState(() => page = 3),
                     version: version,
                     refresh: refresh,
                     key: ValueKey(demo),
                   ),
-                  if (page == 1)
+                  if (page == 2)
                     Records(key: ValueKey(version))
                   else
                     const SizedBox.shrink(),
-                  if (page == 2)
+                  if (page == 3)
                     Settings(refresh, switchMode, key: ValueKey(version))
                   else
                     const SizedBox.shrink(),
@@ -262,20 +265,22 @@ class _HomeState extends ConsumerState<Home> {
       ),
       bottomNavigationBar: NavigationBar(
         height: 64,
-        selectedIndex: page,
+        // Settings opens from the gear and belongs to no destination.
+        selectedIndex: min(page, 2),
+        indicatorColor: page == 3 ? Colors.transparent : null,
         onDestinationSelected: (i) => setState(() => page = i),
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.grid_view_rounded),
-            label: tr('Counter', 'काउंटर', 'काउंटर'),
+            label: tr('Sell', 'बेचें', 'विक्री'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.local_shipping_outlined),
+            label: tr('Purchase', 'खरीदें', 'खरेदी'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.receipt_long_outlined),
             label: tr('Records', 'रिकॉर्ड', 'नोंदी'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.tune_rounded),
-            label: tr('Settings', 'सेटिंग्स', 'सेटिंग्ज'),
           ),
         ],
       ),

@@ -102,8 +102,70 @@ void main() {
     await tap('Undo');
     await tap('Confirm');
     expect(find.text('₹120'), findsNothing);
-    await tap('Counter');
+    await tap('Sell');
     expect(find.text('5 L'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.runAsync(() => db.close());
+  });
+  testWidgets('typing a supplier opens a counter and one tap saves it', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(400, 1400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final db = app.db = Store(NativeDatabase.memory());
+    await t.runAsync(() async {
+      await db.pref('shop', 'Meadow Dairy');
+      await db.pref('ready', 'yes');
+      app.settings = await db.prefs();
+    });
+    await t.pumpWidget(const ProviderScope(child: app.App()));
+    Future<void> settle() async {
+      for (var i = 0; i < 3; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await t.pumpAndSettle();
+      }
+    }
+
+    await settle();
+    await t.tap(find.text('Purchase'));
+    await settle();
+    for (final name in ['Ramesh', 'Suresh']) {
+      await t.enterText(find.byType(TextField).first, name);
+      await settle();
+      await t.tap(find.text('Add $name'));
+      await settle();
+      await t.tap(find.text('+10 L'));
+      await settle();
+      // The rate is asked on the first tap only.
+      await t.tap(find.byIcon(Icons.add).last);
+      await settle();
+      await t.enterText(find.byType(TextField).last, '50');
+      await t.tap(find.text('Continue'));
+      await settle();
+      await t.tap(find.byIcon(Icons.add).last);
+      await settle();
+      expect(find.text('20 L'), findsOneWidget);
+      expect(find.text('₹1000'), findsOneWidget);
+      await t.tap(find.text(name == 'Ramesh' ? 'Pay later' : 'Paid').last);
+      await settle();
+    }
+    // Both suppliers now have their own card and yesterday's order in one tap.
+    expect(find.text('Ramesh'), findsOneWidget);
+    expect(find.text('Suresh'), findsOneWidget);
+    await t.tap(find.textContaining('Same as last time').first);
+    await settle();
+    await t.tap(find.text('Pay later'));
+    await settle();
+    await t.runAsync(() async {
+      final bills = await db.history(kind: 'Purchase');
+      expect(bills.map((b) => b['total']), [100000, 100000, 100000]);
+      expect(bills.map((b) => b['paid']), [0, 100000, 0]);
+      expect(bills.first['person'], 'Suresh');
+      expect((await db.milk(3)).stock, 60000);
+    });
     await t.pumpWidget(const SizedBox());
     await t.runAsync(() => db.close());
   });
@@ -164,7 +226,9 @@ void main() {
     await t.tap(find.text('Records'));
     await settle();
     expect(find.text('Est. gross profit'), findsOneWidget);
-    await t.tap(find.text('Settings'));
+    await t.tap(find.text('Sell'));
+    await settle();
+    await t.tap(find.byTooltip('Settings'));
     await settle();
     expect(find.text('Milk & opening stock'), findsOneWidget);
     await t.pumpWidget(const SizedBox());

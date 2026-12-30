@@ -223,14 +223,13 @@ Future<void> editParty(bool supplier, [Dbparties? p]) async {
             (s) => rates[m.id] = s,
             number: true,
           ),
-        if (p == null)
-          field(
-            'Opening payable · optional',
-            '',
-            (s) => opening = s,
-            number: true,
-          ),
       ],
+      field(
+        p == null ? 'Old balance · optional' : 'Add old balance · optional',
+        '',
+        (s) => opening = s,
+        number: true,
+      ),
     ],
     () => db.transaction(() async {
       if (name.isEmpty) throw StateError('Enter a name');
@@ -268,23 +267,6 @@ Future<void> editParty(bool supplier, [Dbparties? p]) async {
         );
       }
     }),
-  );
-}
-
-Future<int?> findParty(List<RowData> people) {
-  String search = '';
-  return sheet<int>(
-    'Select supplier',
-    (set, done) => [
-      field('Search', '', (s) => set(() => search = s.toLowerCase())),
-      for (final p in people)
-        if ('${p['name']} ${p['phone']}'.toLowerCase().contains(search))
-          ListTile(
-            title: Text(p['name']),
-            subtitle: Text(p['phone']),
-            onTap: () => done(p['id']),
-          ),
-    ],
   );
 }
 
@@ -623,11 +605,6 @@ class Settings extends StatelessWidget {
         await refresh();
       }),
       title('Counter'),
-      options('Default purchase payment', settings['payment'] ?? 'Unpaid', [
-        'Unpaid',
-        'Partial',
-        'Paid',
-      ], (v) => change('payment', v)),
       link(
         'Purchase steps · ${settings['steps'] ?? "1,5,10,20,50"} L',
         () async {

@@ -100,6 +100,23 @@ void main() {
       expect((await db.milk(1)).valuation, 4000);
     },
   );
+  test('customer old balance and a wrong payment can be corrected', () async {
+    final old = await db.post(
+      'old',
+      'Opening due',
+      [],
+      party: 2,
+      opening: 5000,
+    );
+    final pay = await db.post('pay', 'Settlement', [], party: 2, paid: 5000);
+    expect(Store.due((await db.history(id: old)).single), 0);
+    await db.undo(pay);
+    await db.undo(pay);
+    expect(Store.due((await db.history(id: old)).single), 5000);
+    await db.post('right', 'Settlement', [], party: 2, paid: 2000);
+    expect(Store.due((await db.history(id: old)).single), 3000);
+    expect(await db.number('SELECT sum(amount) FROM payments'), 2000);
+  });
   test('moving average and mixed order reversal', () async {
     await loadMilk();
     await db.post('more', 'Purchase', [

@@ -136,7 +136,7 @@ class Store extends _$Store implements Ledger {
   Future<Dbmilks> milk(int id) =>
       (select(milks)..where((m) => m.id.equals(id))).getSingle();
   static const query = '''SELECT b.*,coalesce(p.amount,0) paid,p.method,
- coalesce((SELECT sum(a.amount) FROM allocations a WHERE a.invoice=b.id),0) settled,
+ coalesce((SELECT sum(a.amount) FROM allocations a WHERE a.invoice=b.id AND NOT EXISTS(SELECT 1 FROM bills r WHERE r.original=a.payment)),0) settled,
  (SELECT sum(delta) FROM movements WHERE bill=b.id) volume,
  (SELECT group_concat(label) FROM movements WHERE bill=b.id) labels,
  (SELECT id FROM bills WHERE original=b.id) reversed FROM bills b LEFT JOIN payments p ON p.bill=b.id''';
@@ -195,7 +195,8 @@ class Store extends _$Store implements Ledger {
     final who = party == null
         ? null
         : await (select(parties)..where((p) => p.id.equals(party))).getSingle();
-    if ((buy || kind == 'Opening due') && who?.supplier != true ||
+    if (buy && who?.supplier != true ||
+        kind == 'Opening due' && who == null ||
         sale && who?.supplier == true ||
         settle && who == null ||
         kind == 'Reversal') {
@@ -326,7 +327,7 @@ class Store extends _$Store implements Ledger {
   Future<void> undo(int id) => transaction(() async {
     final b = (await history(id: id)).single;
     if (b['reversed'] != null) return;
-    if (!['Sale', 'Purchase'].contains(b['kind']) ||
+    if (!['Sale', 'Purchase', 'Settlement'].contains(b['kind']) ||
         b['settled'] != 0 ||
         await number(
               'SELECT count(*) FROM movements WHERE bill>? AND milk IN (SELECT milk FROM movements WHERE bill=?)',

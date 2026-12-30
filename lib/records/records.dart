@@ -4,7 +4,7 @@ Future<RowData> totals(String from, String until) async => (await db.rows(
   """
 WITH entries AS (
  SELECT b.*,coalesce(p.amount,0) paid,(SELECT sum(delta) FROM movements WHERE bill=b.id) ml,
- coalesce((SELECT sum(amount) FROM allocations WHERE invoice=b.id),0) settled
+ coalesce((SELECT sum(amount) FROM allocations a WHERE invoice=b.id AND NOT EXISTS(SELECT 1 FROM bills r WHERE r.original=a.payment)),0) settled
  FROM bills b LEFT JOIN payments p ON p.bill=b.id
  WHERE b.day BETWEEN ? AND ? AND b.original IS NULL AND NOT EXISTS(SELECT 1 FROM bills r WHERE r.original=b.id)
 )
@@ -14,8 +14,8 @@ SELECT coalesce(sum(ml) FILTER(WHERE kind='Purchase'),0) bought,
  count(*) FILTER(WHERE kind='Sale') orders,
  coalesce(sum(total) FILTER(WHERE kind='Sale'),0) sales,
  coalesce(sum(total) FILTER(WHERE kind='Purchase'),0) purchases,
- coalesce(sum(total-paid-settled) FILTER(WHERE kind='Sale'),0) dues,
- coalesce(sum(total-paid-settled) FILTER(WHERE kind IN ('Purchase','Opening due')),0) payable,
+ coalesce(sum(total-paid-settled) FILTER(WHERE kind='Sale' OR (kind='Opening due' AND party IN (SELECT id FROM parties WHERE supplier=0))),0) dues,
+ coalesce(sum(total-paid-settled) FILTER(WHERE kind='Purchase' OR (kind='Opening due' AND party IN (SELECT id FROM parties WHERE supplier=1))),0) payable,
  coalesce(sum(paid) FILTER(WHERE kind='Sale' OR (kind='Settlement' AND party IN (SELECT id FROM parties WHERE supplier=0))),0) received,
  CASE WHEN count(*) FILTER(WHERE kind='Sale' AND cost IS NULL)=0 THEN coalesce(sum(cost) FILTER(WHERE kind='Sale'),0) END cogs
  FROM entries
@@ -30,6 +30,14 @@ class Records extends StatefulWidget {
 }
 
 class _RecordsState extends State<Records> {
+  static const ranges = [
+    'Today',
+    'Yesterday',
+    'This week',
+    'This month',
+    'Custom',
+    'All time',
+  ];
   int tab = 0, range = 0;
   String from = today, until = today, search = '';
   late Future<List<RowData>> data = fetch();
@@ -46,20 +54,15 @@ class _RecordsState extends State<Records> {
         ...await db.history(from: from, until: until, search: search),
       ];
     }
-    if (tab == 3) {
+    if (tab == 1) {
       return db.rows(
-        """SELECT p.*,coalesce(sum(b.total-coalesce(pay.amount,0)-coalesce((SELECT sum(amount) FROM allocations WHERE invoice=b.id),0)),0) balance
+        """SELECT p.*,coalesce(sum(b.total-coalesce(pay.amount,0)-coalesce((SELECT sum(amount) FROM allocations a WHERE invoice=b.id AND NOT EXISTS(SELECT 1 FROM bills r WHERE r.original=a.payment)),0)),0) balance
  FROM parties p LEFT JOIN bills b ON p.id=b.party AND b.kind IN ('Sale','Purchase','Opening due') AND b.day BETWEEN ? AND ? AND NOT EXISTS(SELECT 1 FROM bills WHERE original=b.id)
  LEFT JOIN payments pay ON pay.bill=b.id WHERE instr(lower(p.name||' '||p.phone),lower(?))>0 GROUP BY p.id ORDER BY balance DESC,p.name""",
         [from, until, search],
       );
     }
-    return db.history(
-      from: from,
-      until: until,
-      kind: tab == 1 ? 'Sale' : 'Purchase',
-      search: search,
-    );
+    throw StateError('Unknown tab');
   }
 
   String get span => range == 5 ? local('All time') : '$from – $until';
@@ -232,6 +235,21 @@ class _RecordsState extends State<Records> {
             Row(
               children: [
                 Expanded(child: title('Records')),
+                PopupMenuButton<int>(
+                  tooltip: 'Dates',
+                  onSelected: period,
+                  itemBuilder: (_) => [
+                    for (final (i, label) in ranges.indexed)
+                      PopupMenuItem(value: i, child: Text(local(label))),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      '${range == 4 ? span : local(ranges[range])} ▾',
+                      style: style(15, 700, palette.primary),
+                    ),
+                  ),
+                ),
                 IconButton(
                   tooltip: 'Export',
                   icon: const Icon(Icons.ios_share),
@@ -245,10 +263,10 @@ class _RecordsState extends State<Records> {
                 ),
               ],
             ),
-            segments(['Overview', 'Sales', 'Purchases', 'Accounts'], tab, (v) {
+            segments(['Overview', 'Accounts'], tab, (v) {
               // Debts outlive the day, so accounts open on everything owed.
-              final enter = v == 3 && tab != 3 && range == 0;
-              final leave = v != 3 && tab == 3 && range == 5;
+              final enter = v == 1 && tab != 1 && range == 0;
+              final leave = v != 1 && tab == 1 && range == 5;
               tab = v;
               if (enter) {
                 period(5);
@@ -258,18 +276,7 @@ class _RecordsState extends State<Records> {
                 update();
               }
             }),
-            strip([
-              for (final (i, label) in [
-                'Today',
-                'Yesterday',
-                'This week',
-                'This month',
-                'Custom',
-                'All time',
-              ].indexed)
-                chip(label, range == i, () => period(i)),
-            ]),
-            if (range == 4) Text('$from – $until'),
+            gap,
             TextField(
               onChanged: (v) {
                 search = v;
@@ -284,6 +291,19 @@ class _RecordsState extends State<Records> {
           ],
         ),
       ),
+      if (tab == 1)
+        strip([
+          const SizedBox(width: 8),
+          for (final supplier in [false, true])
+            TextButton.icon(
+              onPressed: () async {
+                await editParty(supplier);
+                update();
+              },
+              icon: const Icon(Icons.person_add_alt),
+              label: Text(local(supplier ? 'Add supplier' : 'Add customer')),
+            ),
+        ]),
       Expanded(
         child: FutureBuilder(
           future: data,
@@ -306,7 +326,7 @@ class _RecordsState extends State<Records> {
                 }
                 final r = rows[i];
                 if (tab == 0 && i == 0) return overview(r);
-                if (tab == 3) {
+                if (tab == 1) {
                   return ListTile(
                     onTap: () => account(r),
                     title: Text(r['name']),
@@ -341,7 +361,7 @@ Future<bool> receipt(int id) async {
     for (final r in lines)
       '${r["label"]} · ${pack(r["ml"])} × ${r["units"]} @ ${money(r["price"])} = ${money(r["amount"])}',
     'Quantity   ${liters((b["volume"] as int? ?? 0).abs())}',
-    'Total   ${money(b["total"])}',
+    if (b['kind'] != 'Settlement') 'Total   ${money(b["total"])}',
     'Paid   ${money(b["paid"])}   ${b["method"] ?? ""}',
     if (b['settled'] != 0) 'Settled later   ${money(b["settled"])}',
     'Outstanding   ${money(due)}',
@@ -373,7 +393,7 @@ Future<bool> receipt(int id) async {
             attempt(() => document('MW-$id', content, printIt: true)),
         child: const Text('Print or save PDF'),
       ),
-      if (['Sale', 'Purchase'].contains(b['kind']) &&
+      if (['Sale', 'Purchase', 'Settlement'].contains(b['kind']) &&
           b['reversed'] == null &&
           b['settled'] == 0)
         TextButton(
@@ -385,7 +405,9 @@ Future<bool> receipt(int id) async {
   if (undo != true ||
       !await confirm(
         'Undo MW-$id?',
-        'This adds a reversing entry and restores the stock. Both entries stay in your records.',
+        b['kind'] == 'Settlement'
+            ? 'The payment is cancelled and the amount is due again. Both entries stay in your records.'
+            : 'This adds a reversing entry and restores the stock. Both entries stay in your records.',
       )) {
     return false;
   }
