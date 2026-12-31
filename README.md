@@ -51,6 +51,12 @@ CI checks analysis, automated tests, a signed Android APK on an emulator and an 
 4. Test sharing, file selection and restore across background transitions. Verify a restored backup cannot disable the device lock. Check upgrade from a PIN-enabled installation.
 5. Use the owner's Apple development team and distribution profile for iOS.
 
+## Licence
+
+The app asks for a licence key before first use. It shows a phone code. The owner opens **Admin** on that screen on their own phone, enters the `APP_SIGNING_SEED` sentence as the password, types the client's phone code, picks a plan and sends the key. Everything works offline: keys are Ed25519 signatures and the app holds only the public key. A key fits one phone, and reinstalling or changing phones gives a new phone code. When a key ends, new entries stop, but records and backups still open. Because it is offline, a key cannot be cancelled remotely.
+
+Never type the sentence on a client's phone. Builds without the secret, local builds included, run without a licence, so keep the repository private.
+
 ## Install on Android
 
 Every push builds an APK in GitHub Actions and opens it on an emulator first. Download `MilkyWay-<number>.apk` from the run and open it on the phone. No store is needed.

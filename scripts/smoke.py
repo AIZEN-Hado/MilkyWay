@@ -5,6 +5,8 @@ import subprocess
 import sys
 import time
 
+from license_key import lifetime_key
+
 APP = "com.milkyway.milky_way"
 PIN = "1234"
 
@@ -47,7 +49,7 @@ def tap(label):
 
 def enter_pin():
     # Until the shop shows, the phone's own PIN prompt has the focus.
-    if "Set up my shop" not in screen():
+    if "Phone code" not in screen():
         adb("shell", "input", "text", PIN)
         adb("shell", "input", "keyevent", "66")
         time.sleep(3)
@@ -78,7 +80,7 @@ for attempt in range(8):
     adb("shell", "input", "keyevent", "66")
     time.sleep(4)
     text = screen()
-    ok = "Set up my shop" in text
+    ok = "Phone code" in text
     print("Cold start", attempt + 1, "ok" if ok else re.findall(r'(?:text|content-desc)="([^"]+)"', text))
     print("\n".join(failures()))
     if "Milky Way unlock failed" in "\n".join(failures()):
@@ -86,7 +88,17 @@ for attempt in range(8):
 if bad:
     sys.exit(f"Unlock failed on {bad} of 8 cold starts")
 
-wait("Set up my shop", 60, enter_pin)
+text = wait("Phone code", 60, enter_pin)
+phone = re.search(r"\b[0-9A-Z]{4}-[0-9A-Z]{4}\b", text).group()
+with open(sys.argv[2], "rb") as f:
+    key = lifetime_key(f.read(), phone)
+tap("android.widget.EditText")
+time.sleep(2)
+adb("shell", "input", "text", key)
+adb("shell", "input", "keyevent", "111")
+time.sleep(2)
+tap("Activate")
+wait("Set up my shop")
 tap("Try a demo shop")
 wait("Meadow Dairy")
 tap("Records")

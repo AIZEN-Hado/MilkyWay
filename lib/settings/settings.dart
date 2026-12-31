@@ -450,6 +450,18 @@ class Settings extends StatelessWidget {
         await business();
         await refresh();
       }),
+      if (licensePublicKey.isNotEmpty)
+        link(
+          '${tr('Licence', 'लाइसेंस', 'परवाना')} · $licenseLabel',
+          () => root.currentState!.push(
+            MaterialPageRoute<void>(
+              builder: (c) => LicensePage(() async {
+                if (c.mounted) Navigator.pop(c);
+                await refresh();
+              }),
+            ),
+          ),
+        ),
       Catalogue(refresh),
       if (!demo) ...[
         title('Data'),

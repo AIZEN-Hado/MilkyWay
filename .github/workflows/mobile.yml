@@ -38,16 +38,18 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet "cryptography>=46,<51"
           "$RUNNER_TEMP/venv/bin/python" scripts/android_key.py "$RUNNER_TEMP/milkyway.p12"
+          license="$("$RUNNER_TEMP/venv/bin/python" scripts/license_key.py "$RUNNER_TEMP/license.key")"
           {
             echo "MILKYWAY_KEYSTORE=$RUNNER_TEMP/milkyway.p12"
             echo "MILKYWAY_KEY_ALIAS=milkyway"
             echo "MILKYWAY_STORE_PASSWORD=$password"
             echo "MILKYWAY_KEY_PASSWORD=$password"
             echo "APK_NAME=$name"
+            echo "LICENSE_PUBLIC_KEY=$license"
           } >> "$GITHUB_ENV"
       - name: Build the APK
         run: |
-          flutter build apk --release --build-number="$GITHUB_RUN_NUMBER"
+          flutter build apk --release --build-number="$GITHUB_RUN_NUMBER" --dart-define=LICENSE_PUBLIC_KEY="$LICENSE_PUBLIC_KEY"
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-release.apk "out/$APK_NAME"
           apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
@@ -71,7 +73,7 @@ jobs:
           timeout 420 bash -c 'adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' \
             || { tail -n 50 "$RUNNER_TEMP/emulator.log"; exit 1; }
       - name: Open the APK like a shopkeeper
-        run: python3 -u scripts/smoke.py "out/$APK_NAME"
+        run: '"$RUNNER_TEMP/venv/bin/python" -u scripts/smoke.py "out/$APK_NAME" "$RUNNER_TEMP/license.key"'
       - uses: actions/upload-artifact@v7
         with:
           path: out/${{ env.APK_NAME }}

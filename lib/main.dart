@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' show max, min;
+import 'dart:io' show File;
+import 'dart:isolate';
+import 'dart:math' show Random, max, min;
 import 'dart:ui' show ImageByteFormat, PictureRecorder;
 
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +14,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
+import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -21,6 +24,7 @@ part 'counter/counter.dart';
 part 'settings/settings.dart';
 part 'records/records.dart';
 part 'records/export.dart';
+part 'license/license.dart';
 part 'design.dart';
 
 final config = NotifierProvider<Config, Map<String, String>>(Config.new);
@@ -70,6 +74,7 @@ Future<void> main() async {
 }
 
 Future<void> openShop() async {
+  await loadLicense();
   final store = await Store.open(false);
   try {
     final prefs = await store.prefs();
@@ -244,6 +249,7 @@ class _HomeState extends ConsumerState<Home> {
     if (switching) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+    if (!licensed) return Scaffold(body: LicensePage(refresh));
     if (settings['ready'] != 'yes') return Setup(refresh, switchMode);
     return Scaffold(
       body: SafeArea(
@@ -267,18 +273,35 @@ class _HomeState extends ConsumerState<Home> {
                   ),
                 ),
               ),
+            if (daysLeft case final n? when n >= 0 && n <= 15)
+              Padding(
+                padding: const EdgeInsets.all(6),
+                child: Text(
+                  n == 0
+                      ? tr(
+                          'Licence ends today',
+                          'लाइसेंस आज समाप्त होगा',
+                          'परवाना आज संपेल',
+                        )
+                      : '${tr('Licence days left', 'लाइसेंस के दिन बाकी', 'परवान्याचे दिवस बाकी')}: $n',
+                  style: style(13, 700, accent),
+                ),
+              ),
             Expanded(
               child: IndexedStack(
                 index: max(0, page - 1),
                 children: [
-                  Counter(
-                    active: page < 2,
-                    buy: page == 1,
-                    openSettings: () => setState(() => page = 3),
-                    version: version,
-                    refresh: refresh,
-                    key: ValueKey(demo),
-                  ),
+                  if (expired)
+                    LicensePage(refresh)
+                  else
+                    Counter(
+                      active: page < 2,
+                      buy: page == 1,
+                      openSettings: () => setState(() => page = 3),
+                      version: version,
+                      refresh: refresh,
+                      key: ValueKey(demo),
+                    ),
                   if (page == 2)
                     Records(key: ValueKey(version))
                   else

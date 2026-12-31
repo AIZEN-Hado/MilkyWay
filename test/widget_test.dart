@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
@@ -224,6 +225,106 @@ void main() {
     await tap(t, find.text('Continue'));
     expect(find.text('₹1,000'), findsWidgets);
     await close(t, db);
+  });
+
+  group('licence', () {
+    const sentence = 'my very own milky way test sentence';
+    late Directory dir;
+    late List<int> secret;
+    setUpAll(() async {
+      // Same derivation as scripts/license_key.py.
+      app.licensePublicKey =
+          '52c37dc43a722f8a9c7daf5b75c8b8e5d572af61d161703a8c221912ab7367a4';
+      secret = (await app.ownerSecret(' $sentence\n'))!;
+      expect(await app.ownerSecret('someone else entirely, guessing'), null);
+    });
+    tearDownAll(() => app.licensePublicKey = '');
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('licence');
+      app.licenseFile = () async => File('${dir.path}/license.json');
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test(
+      'a key opens one phone, survives restart and cannot be edited',
+      () async {
+        await app.loadLicense();
+        expect(app.licensed, false);
+        final code = app.phoneCode;
+        final key = await app.makeKey(secret, code, null);
+        await expectLater(
+          app.activate(await app.makeKey(secret, '0000-0000', null)),
+          throwsStateError,
+        );
+        final forged = key.replaceRange(8, 9, key[8] == 'A' ? 'B' : 'A');
+        await expectLater(app.activate(forged), throwsStateError);
+        await expectLater(app.activate(key.substring(9)), throwsStateError);
+        await expectLater(
+          app.activate(
+            await app.makeKey(secret, code, app.shift(app.today, -1)),
+          ),
+          throwsStateError,
+        );
+        expect(app.licensed, false);
+        await app.activate(' ${key.toLowerCase()}\n');
+        await app.loadLicense();
+        expect((app.phoneCode, app.licensed, app.expired), (code, true, false));
+        expect(app.grant!.until, null);
+        await app.activate(await app.makeKey(secret, code, app.today));
+        expect((app.daysLeft, app.expired), (0, false));
+        app.grant = (until: app.shift(app.today, -1));
+        expect((app.licensed, app.expired), (true, true));
+      },
+    );
+
+    test('keys match the build script', () async {
+      app.phoneCode = 'ABCD1234';
+      expect(
+        (await app.makeKey(secret, 'ABCD-1234', null)).replaceAll('-', ''),
+        '059DHM48CG000ZRY1NVECPNGD8MCGBVTZCB2M3A230S3D66NSEDP90BTYRFNHPJMJAMC3175RMEBBFWEXAVNQ7DFFFWE2HA0QY1G74448HNETTAX3070',
+      );
+    });
+
+    testWidgets('the owner makes a yearly key and the client enters it', (
+      t,
+    ) async {
+      await t.runAsync(app.loadLicense);
+      final db = await open(t, (_) async {});
+      await settle(t);
+      expect(find.text('Sell'), findsNothing);
+      await tap(t, find.text('Admin'));
+      await t.enterText(find.byType(TextField).last, sentence);
+      await t.tap(find.text('Continue'));
+      for (
+        var i = 0;
+        i < 40 && find.text('Create key').evaluate().isEmpty;
+        i++
+      ) {
+        await settle(t);
+      }
+      await t.enterText(find.byType(TextField).first, 'Meadow');
+      await t.enterText(find.byType(TextField).last, app.phoneCode);
+      await tap(t, find.text('Create key'));
+      final key = app.issued.single['key'] as String;
+      final until = app.dayOf(app.issued.single['until']);
+      expect(until.year, app.dayOf(app.today).year + 1);
+      await t.tapAt(const Offset(10, 10));
+      await settle(t);
+      expect(find.text('Meadow'), findsOneWidget);
+      await tap(t, find.byType(BackButton));
+      await t.enterText(find.byType(TextField).first, key);
+      await tap(t, find.text('Activate'));
+      expect(find.text('Sell'), findsOneWidget);
+
+      // When it ends, selling stops but the shop keeps its records.
+      app.grant = (until: app.shift(app.today, -1));
+      await tap(t, find.text('Records'));
+      expect(find.text('₹0'), findsWidgets);
+      await tap(t, find.text('Sell'));
+      expect(find.text('Cash'), findsNothing);
+      expect(find.text('Save backup'), findsOneWidget);
+      await close(t, db);
+    });
   });
 
   testWidgets('Hindi receipt lines are drawn as shaped pictures', (t) async {
