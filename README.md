@@ -43,7 +43,7 @@ The bundled Manrope and Noto Sans Devanagari licenses are in assets.
 
 ## Release verification
 
-CI checks analysis, automated tests, a signed Android APK on an emulator and an unsigned iOS release build. Build success alone does not establish certification. Before distribution, test on supported phones in airplane mode, record the models, OS versions and results and complete review with the distribution account owner.
+CI checks analysis, automated tests and a signed Android APK on an emulator. The iOS app is not built in CI. Build success alone does not establish certification. Before distribution, test on supported phones in airplane mode, record the models, OS versions and results and complete review with the distribution account owner.
 
 1. Start with no phone lock. Verify access is denied. Configure screen lock, retry, cancel and retry again.
 2. Check fingerprint success and rejection, phone PIN or pattern fallback, biometric lockout and Face ID where available. Restart the phone and reopen the shop offline.
