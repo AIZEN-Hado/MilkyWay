@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:cryptography/cryptography.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:pdf/pdf.dart' show PdfPageFormat;
@@ -37,8 +37,19 @@ late Store db;
 Map<String, String> settings = {};
 bool demo = false;
 String get currency => settings['currency'] ?? 'INR';
-String money(int value) =>
-    '${const {'INR': '₹', 'USD': '\$', 'EUR': '€', 'GBP': '£'}[currency] ?? '$currency '}${decimal(value)}';
+String money(int value) {
+  final sign = const {
+    'INR': '₹',
+    'USD': '\$',
+    'EUR': '€',
+    'GBP': '£',
+  }[currency];
+  final whole = NumberFormat.decimalPattern(currency == 'INR' ? 'en_IN' : 'en')
+      .format(value.abs() ~/ 100);
+  final paise = value.abs() % 100;
+  return '${value < 0 ? '-' : ''}${sign ?? '$currency '}$whole${paise == 0 ? '' : '.${'$paise'.padLeft(2, '0')}'}';
+}
+
 DateTime get businessDate => DateTime.now().subtract(
   Duration(hours: int.parse(settings['hour'] ?? '0')),
 );
@@ -111,9 +122,7 @@ class App extends ConsumerWidget {
       scaffoldMessengerKey: messenger,
       debugShowCheckedModeBanner: false,
       title: 'Milky Way',
-      theme: theme(false),
-      darkTheme: theme(true),
-      themeMode: ThemeMode.values.byName(settings['theme'] ?? 'system'),
+      theme: theme(),
       locale: Locale(settings['language'] ?? 'en'),
       supportedLocales: const [Locale('en'), Locale('hi'), Locale('mr')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -132,6 +141,61 @@ class App extends ConsumerWidget {
     );
   }
 }
+
+/// Fills an empty shop with a fictional week of trade.
+Future<void> demoShop(Store db) => db.transaction(() async {
+  await db.pref('shop', 'Meadow Dairy');
+  await db.pref('ready', 'yes');
+  final curd = await db.addMilk('Curd', 9000, 3, 'kg');
+  final paneer = await db.addMilk('Paneer', 42000, 4, 'kg');
+  for (final (i, name, rates) in [
+    (1, 'Ravi Farms', {1: 4500, 2: 5500}),
+    (2, 'Sonal Patil', {2: 5400, curd: 6500, paneer: 32000}),
+  ]) {
+    await db.customStatement("INSERT INTO parties VALUES(?,1,?,'')", [i, name]);
+    for (final e in rates.entries) {
+      await db.customStatement('INSERT INTO rates VALUES(?,?,?)', [
+        i,
+        e.key,
+        e.value,
+      ]);
+    }
+  }
+  // A week of trade, so the charts have something to show.
+  for (var ago = 6; ago >= 0; ago--) {
+    final litres = 14 + (ago * 5) % 9;
+    Item line(int id, int rate, int q) =>
+        (milk: id, ml: q, units: 1, price: proportional(rate, q));
+    final ids = [
+      await db.post(token(), 'Purchase', [
+        line(1, 4500, 24000),
+        line(2, 5500, 12000),
+      ], party: 1),
+      await db.post(token(), 'Purchase', [
+        line(curd, 6500, 5000),
+        line(paneer, 32000, 2000),
+      ], party: 2),
+      for (final (method, items) in [
+        ('Cash', [line(1, 6000, litres * 1000)]),
+        ('Online', [line(2, 8000, litres * 500), line(paneer, 42000, 750)]),
+        ('Cash', [line(curd, 9000, litres * 125)]),
+      ])
+        await db.post(
+          token(),
+          'Sale',
+          items,
+          paid: items.fold(0, (a, i) => a + i.price),
+          method: method,
+        ),
+    ];
+    final d = DateTime.now().subtract(Duration(days: ago));
+    await db.customStatement('UPDATE bills SET day=?,stamp=? WHERE id>=?', [
+      dateKey(d),
+      d.millisecondsSinceEpoch,
+      ids.first,
+    ]);
+  }
+});
 
 class Home extends ConsumerStatefulWidget {
   const Home({super.key});
@@ -159,42 +223,7 @@ class _HomeState extends ConsumerState<Home> {
       next = await Store.open(!demo);
       final db = next;
       if (!demo && (await db.prefs())['shop'] == null) {
-        await db.transaction(() async {
-          await db.pref('shop', 'Meadow Dairy');
-          await db.pref('ready', 'yes');
-          for (final (i, name) in [
-            'Ravi Farms',
-            'Sonal Patil',
-            'Green Valley',
-          ].indexed) {
-            await db.customStatement("INSERT INTO parties VALUES(?,1,?,'')", [
-              i + 1,
-              name,
-            ]);
-            for (int j = 1; j <= 3; j++) {
-              await db.customStatement('INSERT INTO rates VALUES(?,?,?)', [
-                i + 1,
-                j,
-                4000 + 400 * i + 500 * j,
-              ]);
-            }
-          }
-          await db.customStatement(
-            "INSERT INTO parties VALUES(4,0,'Anita Rao','')",
-          );
-          await db.post(token(), 'Purchase', [
-            (milk: 1, ml: 55000, units: 1, price: 247500),
-            (milk: 2, ml: 32000, units: 1, price: 160000),
-            (milk: 3, ml: 20000, units: 1, price: 110000),
-          ], party: 1);
-          await db.post(token(), 'Sale', [
-            (milk: 1, ml: 1000, units: 12, price: 6000),
-            (milk: 2, ml: 500, units: 9, price: 4000),
-          ], paid: 108000);
-          await db.post(token(), 'Sale', [
-            (milk: 3, ml: 1000, units: 2, price: 6600),
-          ], party: 4);
-        });
+        await demoShop(db);
       }
       await db.prefs();
     } catch (_) {
@@ -226,12 +255,15 @@ class _HomeState extends ConsumerState<Home> {
                 onTap: () => attempt(switchMode),
                 child: Container(
                   width: double.infinity,
-                  color: mint,
+                  color: accent,
                   padding: const EdgeInsets.all(6),
                   child: const Text(
-                    'DEMO    •    Fictional data     /     Exit demo  ↗',
+                    'Demo shop  ·  tap to exit',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: pine, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -274,7 +306,7 @@ class _HomeState extends ConsumerState<Home> {
           ),
           NavigationDestination(
             icon: const Icon(Icons.local_shipping_outlined),
-            label: tr('Purchase', 'खरीदें', 'खरेदी'),
+            label: local('Supplier'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.receipt_long_outlined),

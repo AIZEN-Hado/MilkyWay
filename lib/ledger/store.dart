@@ -18,8 +18,10 @@ String decimal(int n, [int places = 2]) {
   return '${n < 0 ? "-" : ""}${s.substring(0, s.length - places)}${fraction.isEmpty ? "" : ".$fraction"}';
 }
 
-String liters(int ml) => '${decimal(ml, 3)} L';
-String pack(int ml) => ml < 1000 ? '$ml ml' : liters(ml);
+/// Quantities are stored in millilitres or grams, by the product's unit.
+String amount(int n, [String unit = 'L']) => n != 0 && n.abs() < 1000
+    ? '$n ${unit == 'kg' ? 'g' : 'ml'}'
+    : '${decimal(n, 3)} $unit';
 int parse(String raw, [int digits = 2]) {
   final parts = raw.trim().split('.');
   if (parts.length > 2 ||
@@ -71,7 +73,7 @@ class Store extends _$Store implements Ledger {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
@@ -89,6 +91,7 @@ class Store extends _$Store implements Ledger {
         throw UnsupportedError('Unsupported version $from');
       }
       if (from < 2) await m.createIndex(invoiceAllocations);
+      if (from < 3) await m.addColumn(milks, milks.unit);
     },
     beforeOpen: (_) async {
       await customStatement('PRAGMA foreign_keys=ON');
@@ -117,27 +120,25 @@ class Store extends _$Store implements Ledger {
   Future<Map<String, String>> prefs() async => {
     for (final p in await select(preferences).get()) p.key: p.value,
   };
-  Future<int> addMilk(String name, int rate, int position) => transaction(
-    () async {
-      final id = await into(milks).insert(
-        MilksCompanion.insert(
-          name: name,
-          position: position,
-          rate: rate,
-          valuation: const Value(0),
-        ),
-      );
-      for (final ml in [250, 500, 1000, 2000]) {
-        await customStatement('INSERT INTO packs VALUES (?,?,NULL)', [id, ml]);
-      }
-      return id;
-    },
+  Future<int> addMilk(
+    String name,
+    int rate,
+    int position, [
+    String unit = 'L',
+  ]) => into(milks).insert(
+    MilksCompanion.insert(
+      name: name,
+      position: position,
+      rate: rate,
+      valuation: const Value(0),
+      unit: Value(unit),
+    ),
   );
   Future<Dbmilks> milk(int id) =>
       (select(milks)..where((m) => m.id.equals(id))).getSingle();
   static const query = '''SELECT b.*,coalesce(p.amount,0) paid,p.method,
  coalesce((SELECT sum(a.amount) FROM allocations a WHERE a.invoice=b.id AND NOT EXISTS(SELECT 1 FROM bills r WHERE r.original=a.payment)),0) settled,
- (SELECT sum(delta) FROM movements WHERE bill=b.id) volume,
+ (SELECT group_concat(m.label||' '||printf('%.10g',abs(m.delta)/1000.0)||' '||k.unit,', ') FROM movements m JOIN milks k ON k.id=m.milk WHERE m.bill=b.id) lines,
  (SELECT group_concat(label) FROM movements WHERE bill=b.id) labels,
  (SELECT id FROM bills WHERE original=b.id) reversed FROM bills b LEFT JOIN payments p ON p.bill=b.id''';
   Future<List<RowData>> history({
@@ -247,7 +248,7 @@ class Store extends _$Store implements Ledger {
     int? cost = 0;
     for (final i in items) {
       final m = await milk(i.milk);
-      if ((sale || buy) && !m.enabled) throw StateError('Disabled milk');
+      if ((sale || buy) && !m.enabled) throw StateError('${m.name} is hidden');
       final q = i.ml * i.units;
       final delta = switch (kind) {
         'Sale' || 'Wastage' || 'Supplier return' => -q,
@@ -255,10 +256,8 @@ class Store extends _$Store implements Ledger {
         _ => q,
       };
       final after = m.stock + delta;
-      if (after < 0 && s['negative'] != 'yes' && delta < 0) {
-        throw StateError('Only ${liters(m.stock)} of ${m.name} available');
-      }
-      final amount = i.price * i.units;
+      // A sale is never refused because a delivery was not entered yet.
+      final worth = i.price * i.units;
       int? value = m.valuation;
       if (delta < 0) {
         final used = value == null || after < 0
@@ -267,7 +266,7 @@ class Store extends _$Store implements Ledger {
         cost = used == null || cost == null ? null : cost + used;
         value = used == null ? null : value! - used;
       } else if (value != null && m.stock >= 0 && (buy || i.price > 0)) {
-        value += amount;
+        value += worth;
       } else {
         value = null;
       }
@@ -282,7 +281,7 @@ class Store extends _$Store implements Ledger {
           i.units,
           delta,
           i.price,
-          amount,
+          worth,
           m.stock,
           m.valuation,
           value,
@@ -328,13 +327,8 @@ class Store extends _$Store implements Ledger {
     final b = (await history(id: id)).single;
     if (b['reversed'] != null) return;
     if (!['Sale', 'Purchase', 'Settlement'].contains(b['kind']) ||
-        b['settled'] != 0 ||
-        await number(
-              'SELECT count(*) FROM movements WHERE bill>? AND milk IN (SELECT milk FROM movements WHERE bill=?)',
-              [id, id],
-            ) >
-            0) {
-      throw StateError('Later activity prevents undo');
+        b['settled'] != 0) {
+      throw StateError('Undo the payment for this bill first');
     }
     final rid = await into(bills).insert(
       BillsCompanion.insert(
@@ -355,6 +349,15 @@ class Store extends _$Store implements Ledger {
       [id],
     )) {
       final m = await milk(r['milk']);
+      // Cost is known again only if nothing moved since.
+      final value =
+          await number(
+                'SELECT count(*) FROM movements WHERE bill>? AND bill<>? AND milk=?',
+                [id, rid, m.id],
+              ) ==
+              0
+          ? r['before_value']
+          : null;
       await customStatement(
         'INSERT INTO movements VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         [
@@ -368,12 +371,12 @@ class Store extends _$Store implements Ledger {
           -r['amount'],
           m.stock,
           m.valuation,
-          r['before_value'],
+          value,
         ],
       );
       await customStatement('UPDATE milks SET stock=?,valuation=? WHERE id=?', [
-        r['before_stock'],
-        r['before_value'],
+        m.stock - r['delta'],
+        value,
         m.id,
       ]);
     }

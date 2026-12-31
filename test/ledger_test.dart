@@ -55,17 +55,19 @@ void main() {
       (milk: 1, ml: 2000, units: 1, price: 9000),
     ]);
     await old.customStatement('DROP INDEX invoice_allocations');
+    await old.customStatement('ALTER TABLE milks DROP COLUMN unit');
     await old.customStatement('PRAGMA user_version=1');
     await old.close();
     final upgraded = Store(NativeDatabase(file));
     expect((await upgraded.milk(1)).stock, 2000);
+    expect((await upgraded.milk(1)).unit, 'L');
     expect(
       await upgraded.number(
         "SELECT count(*) FROM sqlite_master WHERE name='invoice_allocations'",
       ),
       1,
     );
-    expect(await upgraded.number('PRAGMA user_version'), 2);
+    expect(await upgraded.number('PRAGMA user_version'), 3);
     await upgraded.close();
     await dir.delete(recursive: true);
   });
@@ -76,6 +78,7 @@ void main() {
   });
   test('rollback even after first movement', () async {
     await loadMilk();
+    await db.customStatement('UPDATE milks SET enabled=0 WHERE id=2');
     await expectLater(db.post('a', 'Sale', [a, b]), throwsStateError);
     expect((await db.milk(1)).stock, 2000);
     expect((await db.history()).length, 1);
@@ -116,6 +119,23 @@ void main() {
     await db.post('right', 'Settlement', [], party: 2, paid: 2000);
     expect(Store.due((await db.history(id: old)).single), 3000);
     expect(await db.number('SELECT sum(amount) FROM payments'), 2000);
+  });
+  test('a sale before its delivery and a late undo keep stock exact', () async {
+    final first = await db.post('one', 'Sale', [a], paid: 6000);
+    final second = await db.post('two', 'Sale', [a], paid: 6000);
+    expect((await db.milk(1)).stock, -2000);
+    await loadMilk();
+    await db.undo(first);
+    expect((await db.milk(1)).stock, 1000);
+    await db.undo(second);
+    expect((await db.milk(1)).stock, 2000);
+    expect(await db.number('SELECT sum(delta) FROM movements'), 2000);
+  });
+  test('litres and kilos read naturally', () {
+    expect(amount(250), '250 ml');
+    expect(amount(1250), '1.25 L');
+    expect(amount(125, 'kg'), '125 g');
+    expect(amount(0, 'kg'), '0 kg');
   });
   test('moving average and mixed order reversal', () async {
     await loadMilk();

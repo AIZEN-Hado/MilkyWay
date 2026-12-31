@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:milky_way/main.dart' as app;
 import 'package:milky_way/ledger/store.dart';
@@ -37,9 +38,16 @@ void main() {
       await app.replaceData(copy);
       expect((await db.prefs())['shop'], 'Orchard Dairy');
       expect((await db.milk(2)).stock, 42500);
+      // A backup made before products had units still opens.
+      await app.replaceData({
+        ...copy,
+        'milks': [
+          for (final m in copy['milks'] as List) {...m as Map}..remove('unit'),
+        ],
+      });
+      expect((await db.milk(2)).unit, 'L');
       final summary = await app.totals(app.today, app.today);
-      expect(summary['payable'], 102500);
-      expect(summary['bought'], 42500);
+      expect(summary['purchases'], 212500);
       expect(summary['sales'], 0);
     },
   );
@@ -55,181 +63,174 @@ void main() {
     await app.replaceData(await app.decodeBackup(bytes, 'correct horse'));
     expect((await db.prefs())['shop'], 'श्री कृष्ण डेयरी');
   });
-  testWidgets('older debts show in accounts and a bill can be undone later', (
-    t,
-  ) async {
-    t.view.physicalSize = const Size(400, 1600);
+  Future<Store> open(WidgetTester t, Future<void> Function(Store) seed) async {
+    t.view.physicalSize = const Size(360, 740);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final db = app.db = Store(NativeDatabase.memory());
-    late int id;
     await t.runAsync(() async {
       await db.pref('shop', 'Meadow Dairy');
       await db.pref('ready', 'yes');
-      await db.customStatement("INSERT INTO parties VALUES(1,0,'Anita','')");
-      await db.post(token(), 'Opening stock', [
-        (milk: 1, ml: 5000, units: 1, price: 20000),
-      ]);
-      id = await db.post(token(), 'Sale', [
-        (milk: 1, ml: 1000, units: 2, price: 6000),
-      ], party: 1);
-      await db.customStatement("UPDATE bills SET day='2020-01-01'");
+      await seed(db);
       app.settings = await db.prefs();
     });
     await t.pumpWidget(const ProviderScope(child: app.App()));
-    Future<void> settle() async {
-      for (var i = 0; i < 3; i++) {
-        await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)),
-        );
-        await t.pumpAndSettle();
-      }
-    }
+    return db;
+  }
 
-    Future<void> tap(String text) async {
-      await t.tap(find.text(text).last);
-      await settle();
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 8; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 15)),
+      );
+      await t.pumpAndSettle();
     }
+  }
 
-    await settle();
-    expect(find.text('3 L'), findsOneWidget);
-    await tap('Records');
-    await tap('Accounts');
-    expect(find.text('₹120'), findsOneWidget);
-    await tap('Anita');
-    await t.tap(find.textContaining('MW-$id'));
-    await settle();
-    await tap('Undo');
-    await tap('Confirm');
-    expect(find.text('₹120'), findsNothing);
-    await tap('Sell');
-    expect(find.text('5 L'), findsOneWidget);
+  Future<void> tap(WidgetTester t, Finder f) async {
+    await t.ensureVisible(f);
+    await t.pumpAndSettle();
+    await t.tap(f);
+    await settle(t);
+  }
+
+  Future<void> close(WidgetTester t, Store db) async {
     await t.pumpWidget(const SizedBox());
     await t.runAsync(() => db.close());
-  });
-  testWidgets('typing a supplier opens a counter and one tap saves it', (
-    t,
-  ) async {
-    t.view.physicalSize = const Size(400, 1400);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.reset);
-    final db = app.db = Store(NativeDatabase.memory());
-    await t.runAsync(() async {
-      await db.pref('shop', 'Meadow Dairy');
-      await db.pref('ready', 'yes');
-      app.settings = await db.prefs();
-    });
-    await t.pumpWidget(const ProviderScope(child: app.App()));
-    Future<void> settle() async {
-      for (var i = 0; i < 3; i++) {
-        await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)),
-        );
-        await t.pumpAndSettle();
-      }
-    }
+  }
 
-    await settle();
-    await t.tap(find.text('Purchase'));
-    await settle();
-    for (final name in ['Ramesh', 'Suresh']) {
-      await t.enterText(find.byType(TextField).first, name);
-      await settle();
-      await t.tap(find.text('Add $name'));
-      await settle();
-      await t.tap(find.text('+10 L'));
-      await settle();
-      // The rate is asked on the first tap only.
-      await t.tap(find.byIcon(Icons.add).last);
-      await settle();
-      await t.enterText(find.byType(TextField).last, '50');
-      await t.tap(find.text('Continue'));
-      await settle();
-      await t.tap(find.byIcon(Icons.add).last);
-      await settle();
-      expect(find.text('20 L'), findsOneWidget);
-      expect(find.text('₹1000'), findsOneWidget);
-      await t.tap(find.text(name == 'Ramesh' ? 'Pay later' : 'Paid').last);
-      await settle();
-    }
-    // Both suppliers now have their own card and yesterday's order in one tap.
+  testWidgets('a supplier is set up once, then only counted', (t) async {
+    final db = await open(t, (_) async {});
+    await settle(t);
+    await tap(t, find.text('Supplier'));
+    await tap(t, find.text('Add supplier'));
+    Finder box(String label) => find.widgetWithText(TextFormField, label);
+    await t.enterText(box('Supplier name'), 'Ramesh');
+    await tap(t, find.text('+ Cow milk'));
+    await t.enterText(box('Buying rate'), '45');
+    await tap(t, find.text('+ Add product'));
+    await t.enterText(box('Product name').last, 'Paneer');
+    await tap(t, find.text('Kg').last);
+    await t.enterText(box('Buying rate').last, '300');
+    await t.enterText(box('Selling price').last, '400');
+    await tap(t, find.text('Save'));
     expect(find.text('Ramesh'), findsOneWidget);
-    expect(find.text('Suresh'), findsOneWidget);
-    await t.tap(find.textContaining('Last 20 L').first);
-    await settle();
-    await t.tap(find.text('Pay later'));
-    await settle();
+    expect(find.text('Buffalo milk'), findsNothing);
+
+    await tap(t, find.text('0 L'));
+    await t.enterText(find.byType(TextField).last, '40');
+    await tap(t, find.text('Continue'));
+    await tap(t, find.byIcon(Icons.add).at(1));
+    await tap(t, find.byIcon(Icons.add).at(1));
+    expect(find.text('2 kg'), findsOneWidget);
+    expect(find.text('₹2,400'), findsOneWidget);
+    await t.tap(find.text('Save'));
+    await t.tap(find.text('Save'));
+    await settle(t);
+    expect(find.text('0 kg'), findsOneWidget);
     await t.runAsync(() async {
       final bills = await db.history(kind: 'Purchase');
-      expect(bills.map((b) => b['total']), [100000, 100000, 100000]);
-      expect(bills.map((b) => b['paid']), [0, 100000, 0]);
-      expect(bills.first['person'], 'Suresh');
-      expect((await db.milk(3)).stock, 60000);
+      expect(bills.map((b) => b['total']), [240000]);
+      expect(bills.single['lines'], 'Cow milk 40 L, Paneer 2 kg');
+      expect(Store.due(bills.single), 240000);
     });
-    await t.pumpWidget(const SizedBox());
-    await t.runAsync(() => db.close());
+
+    // The new product is on sale by the gram.
+    await tap(t, find.text('Sell'));
+    await tap(t, find.text('125 g'));
+    expect(find.text('₹50'), findsOneWidget);
+    await close(t, db);
   });
+
+  test('money reads the Indian way', () {
+    app.settings = {};
+    expect(app.money(12750), '₹127.50');
+    expect(app.money(12345600), '₹1,23,456');
+    expect(app.money(-500), '-₹5');
+  });
+  testWidgets('taps add up to one bill paid by cash or online', (t) async {
+    final db = await open(t, (_) async {});
+    await settle(t);
+    await t.tap(find.text('1 L').first);
+    await t.tap(find.text('250 ml').first);
+    await t.pumpAndSettle();
+    expect(find.text('1.25 L'), findsOneWidget);
+    expect(find.text('₹75'), findsOneWidget);
+    await t.tap(find.text('Cash').last);
+    await t.tap(find.text('Cash').last);
+    await settle(t);
+    for (var i = 0; i < 20; i++) {
+      await t.tap(find.widgetWithText(OutlinedButton, '500 ml').at(1));
+      await t.pump(const Duration(milliseconds: 15));
+    }
+    await t.tap(find.text('Online').last);
+    await settle(t);
+    await t.runAsync(() async {
+      final bills = await db.history(kind: 'Sale');
+      expect(bills.map((b) => b['method']), ['Online', 'Cash']);
+      expect(bills.map((b) => b['total']), [80000, 7500]);
+      expect(bills.map((b) => b['paid']), [80000, 7500]);
+    });
+    await tap(t, find.text('Records'));
+    expect(find.text('₹875'), findsWidgets);
+    expect(find.text('91.4%'), findsOneWidget);
+    expect(find.text('8.6%'), findsOneWidget);
+    await tap(t, find.text('Cow milk 1.25 L'));
+    await tap(t, find.text('Undo').last);
+    await tap(t, find.text('Confirm'));
+    expect(find.text('100%'), findsOneWidget);
+    await close(t, db);
+  });
+
+  testWidgets('records show each day and what is owed', (t) async {
+    final yesterday = app.shift(app.today, -1);
+    final db = await open(t, (db) async {
+      await db.customStatement(
+        "INSERT INTO parties VALUES(1,1,'Ramesh',''),(2,0,'Anita','')",
+      );
+      final old = await db.post(token(), 'Sale', [
+        (milk: 1, ml: 2000, units: 1, price: 12000),
+      ], party: 2);
+      await db.post(token(), 'Purchase', [
+        (milk: 1, ml: 40000, units: 1, price: 180000),
+      ], party: 1);
+      await db.customStatement('UPDATE bills SET day=? WHERE id=?', [
+        yesterday,
+        old,
+      ]);
+      await db.post(
+        token(),
+        'Sale',
+        [(milk: 1, ml: 1000, units: 1, price: 6000)],
+        paid: 6000,
+        method: 'Cash',
+      );
+    });
+    await settle(t);
+    await tap(t, find.text('Records'));
+    expect(find.text('₹60'), findsWidgets);
+    await tap(t, find.byTooltip('Dates'));
+    await tap(t, find.text('All time'));
+    expect(find.text('Daily sales'), findsOneWidget);
+    expect(find.text('₹180'), findsWidgets);
+    final label = app.dayOf(yesterday);
+    await tap(t, find.text(DateFormat('EEE, d MMM').format(label)));
+    expect(find.text('Cow milk 2 L'), findsOneWidget);
+    await tap(t, find.text('Suppliers'));
+    expect(find.text('Anita'), findsOneWidget);
+    await tap(t, find.text('Ramesh'));
+    await tap(t, find.text('Pay supplier'));
+    await t.enterText(find.byType(TextField).last, '800');
+    await tap(t, find.text('Continue'));
+    expect(find.text('₹1,000'), findsWidgets);
+    await close(t, db);
+  });
+
   testWidgets('Hindi receipt lines are drawn as shaped pictures', (t) async {
     await t.runAsync(() async {
       final image = await app.shapedLine('श्री कृष्ण डेयरी');
       expect(image.width, greaterThan(1000));
       expect(image.height, greaterThan(20));
     });
-  });
-  testWidgets('small Android counter keeps every rapid tap across categories', (
-    t,
-  ) async {
-    t.view.physicalSize = const Size(360, 740);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.resetPhysicalSize);
-    addTearDown(t.view.resetDevicePixelRatio);
-    final db = app.db = Store(NativeDatabase.memory());
-    await t.runAsync(() async {
-      await db.pref('shop', 'Meadow Dairy');
-      await db.pref('ready', 'yes');
-      await db.post(token(), 'Opening stock', [
-        (milk: 1, ml: 15000, units: 1, price: 0),
-        (milk: 2, ml: 3000, units: 1, price: 0),
-      ]);
-      app.settings = await db.prefs();
-    });
-    await t.pumpWidget(const ProviderScope(child: app.App()));
-    Future<void> settle() async {
-      await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 200)),
-      );
-      await t.pumpAndSettle();
-    }
-
-    await settle();
-    expect(find.textContaining('Cow milk'), findsOneWidget);
-    for (var i = 0; i < 20; i++) {
-      await t.tap(find.text('500 ml').first);
-      await t.pump(const Duration(milliseconds: 15));
-    }
-    await t.tap(find.text('1 L').at(1));
-    await t.pumpAndSettle();
-    expect(find.text('₹680'), findsOneWidget);
-    await t.tap(find.text('Paid'));
-    await t.tap(find.text('Paid'));
-    await settle();
-    await t.runAsync(() async {
-      expect((await db.milk(1)).stock, 5000);
-      expect((await db.milk(2)).stock, 2000);
-      expect((await db.history(kind: 'Sale')).length, 1);
-    });
-    await t.tap(find.text('Purchase'));
-    await settle();
-    expect(find.text('+50 L'), findsOneWidget);
-    await t.tap(find.text('Records'));
-    await settle();
-    expect(find.text('To collect'), findsOneWidget);
-    await t.tap(find.text('Sell'));
-    await settle();
-    await t.tap(find.byTooltip('Settings'));
-    await settle();
-    expect(find.text('Milk & opening stock'), findsOneWidget);
-    await t.pumpWidget(const SizedBox());
-    await t.runAsync(() => db.close());
   });
 }

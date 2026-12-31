@@ -289,6 +289,16 @@ class Milks extends Table with TableInfo<Milks, Dbmilks> {
     requiredDuringInsert: false,
     $customConstraints: 'CHECK (valuation >= 0)',
   );
+  static const VerificationMeta _unitMeta = const VerificationMeta('unit');
+  late final GeneratedColumn<String> unit = GeneratedColumn<String>(
+    'unit',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT \'L\'',
+    defaultValue: const CustomExpression('\'L\''),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -298,6 +308,7 @@ class Milks extends Table with TableInfo<Milks, Dbmilks> {
     rate,
     stock,
     valuation,
+    unit,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -356,6 +367,12 @@ class Milks extends Table with TableInfo<Milks, Dbmilks> {
         valuation.isAcceptableOrUnknown(data['valuation']!, _valuationMeta),
       );
     }
+    if (data.containsKey('unit')) {
+      context.handle(
+        _unitMeta,
+        unit.isAcceptableOrUnknown(data['unit']!, _unitMeta),
+      );
+    }
     return context;
   }
 
@@ -393,6 +410,10 @@ class Milks extends Table with TableInfo<Milks, Dbmilks> {
         DriftSqlType.int,
         data['${effectivePrefix}valuation'],
       ),
+      unit: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unit'],
+      )!,
     );
   }
 
@@ -413,6 +434,7 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
   final int rate;
   final int stock;
   final int? valuation;
+  final String unit;
   const Dbmilks({
     required this.id,
     required this.name,
@@ -421,6 +443,7 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
     required this.rate,
     required this.stock,
     this.valuation,
+    required this.unit,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -434,6 +457,7 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
     if (!nullToAbsent || valuation != null) {
       map['valuation'] = Variable<int>(valuation);
     }
+    map['unit'] = Variable<String>(unit);
     return map;
   }
 
@@ -448,6 +472,7 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
       valuation: valuation == null && nullToAbsent
           ? const Value.absent()
           : Value(valuation),
+      unit: Value(unit),
     );
   }
 
@@ -464,6 +489,7 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
       rate: serializer.fromJson<int>(json['rate']),
       stock: serializer.fromJson<int>(json['stock']),
       valuation: serializer.fromJson<int?>(json['valuation']),
+      unit: serializer.fromJson<String>(json['unit']),
     );
   }
   @override
@@ -477,6 +503,7 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
       'rate': serializer.toJson<int>(rate),
       'stock': serializer.toJson<int>(stock),
       'valuation': serializer.toJson<int?>(valuation),
+      'unit': serializer.toJson<String>(unit),
     };
   }
 
@@ -488,6 +515,7 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
     int? rate,
     int? stock,
     Value<int?> valuation = const Value.absent(),
+    String? unit,
   }) => Dbmilks(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -496,6 +524,7 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
     rate: rate ?? this.rate,
     stock: stock ?? this.stock,
     valuation: valuation.present ? valuation.value : this.valuation,
+    unit: unit ?? this.unit,
   );
   Dbmilks copyWithCompanion(MilksCompanion data) {
     return Dbmilks(
@@ -506,6 +535,7 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
       rate: data.rate.present ? data.rate.value : this.rate,
       stock: data.stock.present ? data.stock.value : this.stock,
       valuation: data.valuation.present ? data.valuation.value : this.valuation,
+      unit: data.unit.present ? data.unit.value : this.unit,
     );
   }
 
@@ -518,14 +548,15 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
           ..write('enabled: $enabled, ')
           ..write('rate: $rate, ')
           ..write('stock: $stock, ')
-          ..write('valuation: $valuation')
+          ..write('valuation: $valuation, ')
+          ..write('unit: $unit')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode =>
-      Object.hash(id, name, position, enabled, rate, stock, valuation);
+      Object.hash(id, name, position, enabled, rate, stock, valuation, unit);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -536,7 +567,8 @@ class Dbmilks extends DataClass implements Insertable<Dbmilks> {
           other.enabled == this.enabled &&
           other.rate == this.rate &&
           other.stock == this.stock &&
-          other.valuation == this.valuation);
+          other.valuation == this.valuation &&
+          other.unit == this.unit);
 }
 
 class MilksCompanion extends UpdateCompanion<Dbmilks> {
@@ -547,6 +579,7 @@ class MilksCompanion extends UpdateCompanion<Dbmilks> {
   final Value<int> rate;
   final Value<int> stock;
   final Value<int?> valuation;
+  final Value<String> unit;
   const MilksCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
@@ -555,6 +588,7 @@ class MilksCompanion extends UpdateCompanion<Dbmilks> {
     this.rate = const Value.absent(),
     this.stock = const Value.absent(),
     this.valuation = const Value.absent(),
+    this.unit = const Value.absent(),
   });
   MilksCompanion.insert({
     this.id = const Value.absent(),
@@ -564,6 +598,7 @@ class MilksCompanion extends UpdateCompanion<Dbmilks> {
     required int rate,
     this.stock = const Value.absent(),
     this.valuation = const Value.absent(),
+    this.unit = const Value.absent(),
   }) : name = Value(name),
        position = Value(position),
        rate = Value(rate);
@@ -575,6 +610,7 @@ class MilksCompanion extends UpdateCompanion<Dbmilks> {
     Expression<int>? rate,
     Expression<int>? stock,
     Expression<int>? valuation,
+    Expression<String>? unit,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -584,6 +620,7 @@ class MilksCompanion extends UpdateCompanion<Dbmilks> {
       if (rate != null) 'rate': rate,
       if (stock != null) 'stock': stock,
       if (valuation != null) 'valuation': valuation,
+      if (unit != null) 'unit': unit,
     });
   }
 
@@ -595,6 +632,7 @@ class MilksCompanion extends UpdateCompanion<Dbmilks> {
     Value<int>? rate,
     Value<int>? stock,
     Value<int?>? valuation,
+    Value<String>? unit,
   }) {
     return MilksCompanion(
       id: id ?? this.id,
@@ -604,6 +642,7 @@ class MilksCompanion extends UpdateCompanion<Dbmilks> {
       rate: rate ?? this.rate,
       stock: stock ?? this.stock,
       valuation: valuation ?? this.valuation,
+      unit: unit ?? this.unit,
     );
   }
 
@@ -631,6 +670,9 @@ class MilksCompanion extends UpdateCompanion<Dbmilks> {
     if (valuation.present) {
       map['valuation'] = Variable<int>(valuation.value);
     }
+    if (unit.present) {
+      map['unit'] = Variable<String>(unit.value);
+    }
     return map;
   }
 
@@ -643,7 +685,8 @@ class MilksCompanion extends UpdateCompanion<Dbmilks> {
           ..write('enabled: $enabled, ')
           ..write('rate: $rate, ')
           ..write('stock: $stock, ')
-          ..write('valuation: $valuation')
+          ..write('valuation: $valuation, ')
+          ..write('unit: $unit')
           ..write(')'))
         .toString();
   }
@@ -3511,6 +3554,7 @@ typedef $MilksCreateCompanionBuilder = MilksCompanion Function({
   required int rate,
   Value<int> stock,
   Value<int?> valuation,
+  Value<String> unit,
 });
 typedef $MilksUpdateCompanionBuilder = MilksCompanion Function({
   Value<int> id,
@@ -3520,6 +3564,7 @@ typedef $MilksUpdateCompanionBuilder = MilksCompanion Function({
   Value<int> rate,
   Value<int> stock,
   Value<int?> valuation,
+  Value<String> unit,
 });
 
 final class $MilksReferences extends BaseReferences<_$Store, Milks, Dbmilks> {
@@ -3623,6 +3668,11 @@ class $MilksFilterComposer extends Composer<_$Store, Milks> {
 
   ColumnFilters<int> get valuation => $composableBuilder(
     column: $table.valuation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get unit => $composableBuilder(
+    column: $table.unit,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3744,6 +3794,11 @@ class $MilksOrderingComposer extends Composer<_$Store, Milks> {
     column: $table.valuation,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get unit => $composableBuilder(
+    column: $table.unit,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $MilksAnnotationComposer extends Composer<_$Store, Milks> {
@@ -3774,6 +3829,9 @@ class $MilksAnnotationComposer extends Composer<_$Store, Milks> {
 
   GeneratedColumn<int> get valuation =>
       $composableBuilder(column: $table.valuation, builder: (column) => column);
+
+  GeneratedColumn<String> get unit =>
+      $composableBuilder(column: $table.unit, builder: (column) => column);
 
   Expression<T> packsRefs<T extends Object>(
     Expression<T> Function($PacksAnnotationComposer a) f,
@@ -3890,6 +3948,7 @@ class $MilksTableManager
                 Value<int> rate = const Value.absent(),
                 Value<int> stock = const Value.absent(),
                 Value<int?> valuation = const Value.absent(),
+                Value<String> unit = const Value.absent(),
               }) => MilksCompanion(
                 id: id,
                 name: name,
@@ -3898,6 +3957,7 @@ class $MilksTableManager
                 rate: rate,
                 stock: stock,
                 valuation: valuation,
+                unit: unit,
               ),
           createCompanionCallback:
               ({
@@ -3908,6 +3968,7 @@ class $MilksTableManager
                 required int rate,
                 Value<int> stock = const Value.absent(),
                 Value<int?> valuation = const Value.absent(),
+                Value<String> unit = const Value.absent(),
               }) => MilksCompanion.insert(
                 id: id,
                 name: name,
@@ -3916,6 +3977,7 @@ class $MilksTableManager
                 rate: rate,
                 stock: stock,
                 valuation: valuation,
+                unit: unit,
               ),
           withReferenceMapper: (p0) => p0
               .map(

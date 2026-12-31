@@ -133,13 +133,8 @@ class _DeviceGateState extends State<DeviceGate> with WidgetsBindingObserver {
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             fontFamily: 'Manrope',
-            colorSchemeSeed: const Color(0xff163d32),
-            scaffoldBackgroundColor: const Color(0xfff8f9f5),
-          ),
-          darkTheme: ThemeData(
-            fontFamily: 'Manrope',
-            brightness: Brightness.dark,
-            colorSchemeSeed: const Color(0xff163d32),
+            colorScheme: const ColorScheme.light(primary: Color(0xff111111)),
+            scaffoldBackgroundColor: Colors.white,
           ),
           home: Scaffold(
             body: SafeArea(

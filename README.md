@@ -11,7 +11,7 @@ flutter test
 flutter run
 ```
 
-Choose **Try a demo shop** to explore fictional transactions. Tap the demo banner to return. Business and training use different SQLite files. For a real shop, set prices, initial litres and opening cost for each milk. Purchase shows one counter per supplier: type a name to find or add one, tap the litres, then Pay later or Paid. A missing rate is asked once and kept.
+Choose **Try a demo shop** to explore fictional transactions. Tap the demo banner to return. Business and training use different SQLite files. For a real shop, add each supplier once with their products, unit (litre or kg), buying rate and your selling price. After that, Supplier shows a counter per product and one Save, and Sell adds up taps (250 ml to 1 L, or 50 g to 250 g) into a bill paid by Cash or Online.
 
 ## Offline access
 
@@ -23,11 +23,11 @@ Android release builds remove Internet permission and use a secure window to pre
 
 ## Accounting conventions
 
-- Quantities use whole millilitres. Prices are integer hundredths of the selected currency. Each derived pack price rounds half up, then multiplies by the unit count. Purchase amounts round once per category.
-- The ledger stores a shop snapshot and movement lines for each numbered bill. The business date is fixed at commit. A unique order token, payments and stock writes share one SQLite transaction. Undo posts a linked reversing entry and restores the prior valuation only if no later movement or settlement intervened.
-- Gross profit uses the weighted cost of stock issued on sales. Unknown costs and negative inventory invalidate the affected valuation until the category reaches zero. Wastage and physical returns are stock operations. They do not create a cash refund.
-- Accounts open on all time, so older debts stay visible, and show remaining debt on invoices in the selected date range. Settlements allocate oldest first within that range. Undoing a settlement from its receipt makes the bills due again.
-- A sale or purchase can be undone from its receipt until it is settled or the same milk moves again. Receipts are commercial records, not certified tax invoices.
+- Quantities use whole millilitres or grams, by the product's unit. A product's unit is fixed after its first entry. Prices are integer hundredths of the selected currency. Each bill line rounds half up once.
+- The ledger stores a shop snapshot and movement lines for each numbered bill. The business date is fixed at commit. A unique order token, payments and stock writes share one SQLite transaction. Undo posts a linked reversing entry, and undone bills leave every total.
+- A sale is never refused for lack of stock, because a delivery may be entered later. Stock is still recorded but not shown.
+- A supplier delivery adds to what the shop owes. Payments to a supplier settle the oldest bills first. A settled bill can be undone only after its payment is undone. Receipts are commercial records, not certified tax invoices.
+- Shares of "What sold most" compare sales value, since litres and kilos cannot be added.
 - Backup uses authenticated AES-GCM encryption with a password-derived key. Store the password separately. A new phone can restore from the first screen. Restore replaces the ledger in a database transaction, checks integrity and never imports authentication settings. Device storage protection still matters because the working database is plain SQLite.
 
 ## Release checks

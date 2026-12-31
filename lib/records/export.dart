@@ -98,7 +98,7 @@ Future<void> exportRows(String heading, List<RowData> rows) async {
               for (final r in rows)
                 r.containsKey('balance')
                     ? '${r["name"]} · ${money(r["balance"])}'
-                    : 'MW-${r["id"]} · ${r["day"]} · ${r["kind"]} ${r["person"]} · ${liters(r["volume"] ?? 0)} · ${money(r["total"])} · Paid ${money(r["paid"])} · ${r["reversed"] != null ? "Reversed" : "Due ${money(Store.due(r))}"}',
+                    : 'MW-${r["id"]} · ${r["day"]} · ${r["kind"]} ${r["person"]}${r["lines"] == null ? "" : " · ${r["lines"]}"} · ${money(r["total"])} · Paid ${money(r["paid"])} · ${r["reversed"] != null ? "Reversed" : "Due ${money(Store.due(r))}"}',
             ]),
           );
         },
@@ -109,9 +109,34 @@ Future<void> exportRows(String heading, List<RowData> rows) async {
         onPressed: () {
           done();
           attempt(() async {
+            const columns = {
+              'id': 'Bill',
+              'day': 'Date',
+              'kind': 'Type',
+              'name': 'Name',
+              'person': 'Name',
+              'lines': 'Items',
+              'total': 'Total',
+              'paid': 'Paid',
+              'method': 'Method',
+              'balance': 'Due',
+            };
+            final keys = columns.keys
+                .where(
+                  (k) =>
+                      rows.first.containsKey(k) &&
+                      !(k == 'id' && rows.first.containsKey('balance')),
+                )
+                .toList();
             final csv = [
-              rows.first.keys.join(','),
-              for (final r in rows) r.values.map(csvCell).join(','),
+              keys.map((k) => columns[k]).join(','),
+              for (final r in rows)
+                [
+                  for (final k in keys)
+                    ['total', 'paid', 'balance'].contains(k)
+                        ? decimal(r[k])
+                        : csvCell(r[k]),
+                ].join(','),
             ].join('\r\n');
             await share(
               'milky-way.csv',
@@ -121,7 +146,7 @@ Future<void> exportRows(String heading, List<RowData> rows) async {
             );
           });
         },
-        child: const Text('Share CSV · minor units and ml'),
+        child: const Text('Share for Excel (CSV)'),
       ),
     ],
   );
@@ -233,9 +258,11 @@ Future<void> replaceData(RowData data) async {
           .map((r) => r['name'])
           .toList();
       for (final row in data[table] as List) {
+        // An older backup lacks newer columns, which then take their default.
+        final known = names.where((n) => row.containsKey(n)).toList();
         await db.customStatement(
-          'INSERT INTO $table VALUES (${List.filled(names.length, "?").join(",")})',
-          [for (final n in names) row[n]],
+          'INSERT INTO $table (${known.map((n) => '"$n"').join(",")}) VALUES (${List.filled(known.length, "?").join(",")})',
+          [for (final n in known) row[n]],
         );
       }
     }

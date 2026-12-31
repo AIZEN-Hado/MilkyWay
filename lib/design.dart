@@ -1,25 +1,18 @@
 part of 'main.dart';
 
-const pine = Color(0xff163d32),
-    mint = Color(0xffddf1e5),
-    canvas = Color(0xfff8f9f5);
-ThemeData theme(bool dark) {
-  final colors =
-      ColorScheme.fromSeed(
-        seedColor: pine,
-        brightness: dark ? Brightness.dark : Brightness.light,
-      ).copyWith(
-        primary: dark ? mint : pine,
-        onPrimary: dark ? pine : Colors.white,
-        surface: dark ? const Color(0xff192a24) : Colors.white,
-        onSurface: dark ? canvas : const Color(0xff17211d),
-        onSurfaceVariant: dark
-            ? const Color(0xffb4c6bd)
-            : const Color(0xff586a61),
-        outlineVariant: dark
-            ? const Color(0xff36493f)
-            : const Color(0xffe3e8e2),
-      );
+/// White, black and one accent.
+const ink = Color(0xff111111), accent = Color(0xff2563eb);
+ThemeData theme() {
+  const colors = ColorScheme.light(
+    primary: ink,
+    onPrimary: Colors.white,
+    secondary: accent,
+    onSurface: ink,
+    onSurfaceVariant: Color(0xff666666),
+    outline: Color(0xff8a8a8a),
+    outlineVariant: Color(0xffe2e2e2),
+    surfaceTint: Colors.transparent,
+  );
   final base = ThemeData(
     colorScheme: colors,
     visualDensity: VisualDensity.compact,
@@ -27,14 +20,11 @@ ThemeData theme(bool dark) {
     fontFamilyFallback: const ['Deva'],
   );
   return base.copyWith(
-    scaffoldBackgroundColor: dark ? const Color(0xff101d18) : canvas,
-    textTheme: base.textTheme.apply(
-      bodyColor: colors.onSurface,
-      displayColor: colors.onSurface,
-    ),
+    scaffoldBackgroundColor: Colors.white,
+    textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surface,
-      indicatorColor: dark ? pine : mint,
+      indicatorColor: const Color(0xffeeeeee),
       elevation: 0,
       labelTextStyle: WidgetStatePropertyAll(style(12, 700)),
     ),
@@ -82,14 +72,6 @@ Widget fit(String s, TextStyle font) => FittedBox(
   alignment: Alignment.centerLeft,
   child: Text(s, style: font),
 );
-Widget valueText(String s, TextStyle font) => Builder(
-  builder: (c) => AnimatedSwitcher(
-    duration: Duration(
-      milliseconds: MediaQuery.disableAnimationsOf(c) ? 0 : 140,
-    ),
-    child: Text(s, key: ValueKey(s), style: font),
-  ),
-);
 Widget pair(String a, String b) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 4),
   child: Row(
@@ -111,15 +93,10 @@ Widget strip(List<Widget> children) => SingleChildScrollView(
 Widget chip(String label, bool active, VoidCallback tap) => ChoiceChip(
   showCheckmark: false,
   selected: active,
-  label: Text(
-    local(label),
-    style: style(13, 700, active ? pine : palette.onSurface),
-  ),
+  label: Text(local(label), style: style(13, 700, active ? Colors.white : ink)),
   backgroundColor: palette.surface,
-  selectedColor: mint,
-  side: BorderSide(
-    color: active ? const Color(0xff98c1aa) : palette.outlineVariant,
-  ),
+  selectedColor: ink,
+  side: BorderSide(color: active ? ink : palette.outlineVariant),
   shape: const StadiumBorder(),
   onSelected: (_) => tap(),
 );
@@ -224,6 +201,7 @@ Widget field(
   bool number = false,
   bool secret = false,
   bool focus = false,
+  String? suffix,
 }) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 7),
   child: TextFormField(
@@ -233,7 +211,11 @@ Widget field(
     keyboardType: number
         ? const TextInputType.numberWithOptions(decimal: true)
         : TextInputType.text,
-    decoration: InputDecoration(labelText: local(label)),
+    decoration: InputDecoration(
+      isDense: true,
+      labelText: local(label),
+      suffixText: suffix,
+    ),
     onChanged: change,
   ),
 );
@@ -289,7 +271,7 @@ class Orbit extends CustomPainter {
         ..strokeWidth = 2,
     );
     c.clipRect(const Rect.fromLTWH(-14, 0, 28, 12));
-    c.drawOval(oval, ink..color = color == pine ? canvas : pine);
+    c.drawOval(oval, ink..color = Colors.white);
   }
 
   @override
@@ -299,121 +281,35 @@ class Orbit extends CustomPainter {
 Widget logo(double size) =>
     CustomPaint(size: Size.square(size), painter: Orbit(palette.primary));
 
-class Pasture extends CustomPainter {
-  @override
-  void paint(Canvas c, Size size) {
-    c.scale(size.width / 190, size.height / 96);
-    final p = Paint();
-    c.drawCircle(const Offset(127, 38), 22, p..color = const Color(0xffffdf9c));
-    for (final (x, y) in [
-      (87.0, 19.0),
-      (163.0, 29.0),
-      (69.0, 33.0),
-      (177.0, 11.0),
-    ]) {
-      c.drawLine(Offset(x - 3, y), Offset(x + 3, y), p..color = mint);
-      c.drawLine(Offset(x, y - 3), Offset(x, y + 3), p);
-    }
-    c.drawPath(
-      Path()
-        ..moveTo(0, 94)
-        ..quadraticBezierTo(75, 55, 190, 36)
-        ..lineTo(190, 96)
-        ..lineTo(0, 96),
-      p..color = const Color(0xff80b599),
-    );
-    c.drawPath(
-      Path()
-        ..moveTo(0, 96)
-        ..quadraticBezierTo(70, 36, 190, 86)
-        ..lineTo(190, 96),
-      p..color = const Color(0xff48846b),
-    );
-    for (final x in [77.0, 85.0, 170.0]) {
-      final y = x > 100 ? 49.0 : 66.0;
-      c.drawOval(
-        Rect.fromCenter(
-          center: Offset(x, y - 10),
-          width: 7,
-          height: x == 85 ? 19 : 26,
-        ),
-        p..color = const Color(0xff275748),
-      );
-      c.drawRect(Rect.fromLTWH(x - 1, y - 6, 2, 9), p);
-    }
-    c.drawPath(
-      Path()
-        ..moveTo(42, 96)
-        ..quadraticBezierTo(125, 61, 190, 59)
-        ..lineTo(190, 96),
-      p..color = const Color(0xff2b6551),
-    );
-    for (var i = 0; i < 5; i++) {
-      c.drawPath(
-        Path()
-          ..moveTo(64 + i * 26.0, 96)
-          ..quadraticBezierTo(126 + i * 12.0, 70, 190, 63 + i * 4.0),
-        p
-          ..color = const Color(0xff60987a)
-          ..style = PaintingStyle.stroke,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(Pasture old) => false;
-}
-
 String local(String label) {
   const words = <String, (String, String)>{
     'Settings': ('सेटिंग्स', 'सेटिंग्ज'),
-    'Records': ('रिकॉर्ड', 'नोंदी'),
-    'Overview': ('सारांश', 'सारांश'),
     'Sales': ('बिक्री', 'विक्री'),
-    'Purchases': ('खरीद', 'खरेदी'),
-    'Accounts': ('खाते', 'खाती'),
+    'Suppliers': ('आपूर्तिकर्ता', 'पुरवठादार'),
+    'Supplier': ('आपूर्तिकर्ता', 'पुरवठादार'),
+    'Customer': ('ग्राहक', 'ग्राहक'),
+    'Products': ('उत्पाद', 'उत्पादने'),
+    'Product': ('उत्पाद', 'उत्पादन'),
     'Today': ('आज', 'आज'),
     'Yesterday': ('कल', 'काल'),
     'This week': ('इस सप्ताह', 'हा आठवडा'),
     'This month': ('इस महीने', 'हा महिना'),
     'All time': ('अब तक', 'आतापर्यंत'),
-    'Add supplier': ('आपूर्तिकर्ता जोड़ें', 'पुरवठादार जोडा'),
-    'Add customer': ('ग्राहक जोड़ें', 'ग्राहक जोडा'),
-    'Edit or add old balance': (
-      'बदलें या पुराना बकाया जोड़ें',
-      'बदला किंवा जुनी बाकी जोडा',
-    ),
-    'Old balance · optional': ('पुराना बकाया · वैकल्पिक', 'जुनी बाकी · ऐच्छिक'),
-    'Add old balance · optional': (
-      'पुराना बकाया जोड़ें · वैकल्पिक',
-      'जुनी बाकी जोडा · ऐच्छिक',
-    ),
-    'More': ('और देखें', 'आणखी पहा'),
     'Custom': ('अवधि चुनें', 'कालावधी निवडा'),
-    'Counter': ('काउंटर', 'काउंटर'),
-    'Paid': ('भुगतान', 'पैसे दिले'),
-    'Unpaid': ('उधार', 'उधार'),
-    'Partial': ('आंशिक', 'अंशतः'),
-    'Opening stock': ('शुरुआती स्टॉक', 'सुरुवातीचा साठा'),
-    'Purchased': ('खरीद', 'खरेदी'),
-    'Sold': ('बिक्री', 'विक्री'),
-    'Wastage': ('बर्बादी', 'नासाडी'),
-    'Stock now': ('मौजूदा स्टॉक', 'सध्याचा साठा'),
-    'Payments received': ('प्राप्त भुगतान', 'मिळालेले पैसे'),
-    'Customer dues': ('ग्राहक बकाया', 'ग्राहक येणे'),
-    'Supplier payables': ('आपूर्तिकर्ता बकाया', 'पुरवठादार देणे'),
-    'Cost of goods sold': ('बेचे गए दूध की लागत', 'विकलेल्या दुधाची किंमत'),
-    'Est. gross profit': ('अनुमानित सकल लाभ', 'अंदाजे ढोबळ नफा'),
-    'Activity': ('लेनदेन', 'व्यवहार'),
-    'Manage stock': ('स्टॉक प्रबंधन', 'साठा व्यवस्थापन'),
-    'Milk & opening stock': ('दूध और स्टॉक', 'दूध आणि साठा'),
+    'Add supplier': ('आपूर्तिकर्ता जोड़ें', 'पुरवठादार जोडा'),
+    'Add product': ('उत्पाद जोड़ें', 'उत्पादन जोडा'),
+    'Add old balance': ('पुराना बकाया जोड़ें', 'जुनी बाकी जोडा'),
+    'Supplier name': ('आपूर्तिकर्ता का नाम', 'पुरवठादाराचे नाव'),
+    'Product name': ('उत्पाद का नाम', 'उत्पादनाचे नाव'),
+    'Buying rate': ('खरीद दर', 'खरेदी दर'),
+    'Selling price': ('बिक्री दर', 'विक्री दर'),
+    'Litre': ('लीटर', 'लिटर'),
+    'Kg': ('किलो', 'किलो'),
+    'Data': ('डेटा', 'डेटा'),
     'Save': ('सहेजें', 'जतन करा'),
     'Cancel': ('रद्द करें', 'रद्द करा'),
     'Continue': ('आगे बढ़ें', 'पुढे जा'),
     'Confirm': ('पुष्टि करें', 'पुष्टी करा'),
-    'Suppliers': ('आपूर्तिकर्ता', 'पुरवठादार'),
-    'Appearance': ('रूप', 'स्वरूप'),
-    'Data & privacy': ('डेटा और गोपनीयता', 'डेटा आणि गोपनीयता'),
     'Name': ('नाम', 'नाव'),
     'Shop name': ('दुकान का नाम', 'दुकानाचे नाव'),
     'Receipt': ('रसीद', 'पावती'),
@@ -421,9 +317,7 @@ String local(String label) {
     'Restore backup': ('बैकअप वापस लाएँ', 'बॅकअप परत आणा'),
     'Share PDF': ('PDF साझा करें', 'PDF शेअर करा'),
     'Cash': ('नकद', 'रोख'),
-    'Other': ('अन्य', 'इतर'),
-    'Unspecified': ('अनिर्दिष्ट', 'अनिर्दिष्ट'),
-    'Method ⌄': ('माध्यम ⌄', 'पद्धत ⌄'),
+    'Online': ('ऑनलाइन', 'ऑनलाइन'),
     'en': ('English', 'English'),
     'hi': ('हिन्दी', 'हिन्दी'),
     'mr': ('मराठी', 'मराठी'),
